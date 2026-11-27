@@ -1,0 +1,33 @@
+<?php
+declare(strict_types=1);
+header("Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
+header('Cache-Control: no-store');
+?>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TDAHouse Labs</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+    <a class="brand" href="#library"><span class="mark" aria-hidden="true">▥</span>TDAHouse <strong>Labs</strong></a>
+    <nav id="nav" aria-label="Main navigation" hidden>
+        <a href="#library">Library</a><a href="#activity">Activity</a>
+        <span id="identity"></span><button id="logout" type="button">Sign out</button>
+    </nav>
+</header>
+<main id="view" tabindex="-1"></main>
+<p id="notice" role="status" hidden></p>
+<footer id="player" hidden>
+    <div class="playing"><strong id="playing-title"></strong><span id="playing-version"></span></div>
+    <audio id="audio" controls preload="metadata"></audio>
+    <a id="download">Download MP3</a>
+</footer>
+</body>
+</html>
