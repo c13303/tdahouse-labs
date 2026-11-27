@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN hidden_from_authors BOOLEAN NOT NULL DEFAULT 0;

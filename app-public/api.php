@@ -77,7 +77,7 @@ try {
         'activity' => activity(identifier('track', $_GET, true)),
         'tags' => ['rows'=>sql('SELECT name FROM tags WHERE LOCATE(?,name)>0 OR ?=\'\' ORDER BY name LIMIT 25',
             [$q=input('q',64,true,$_GET),$q])->fetchAll(PDO::FETCH_COLUMN)],
-        'authors' => ['rows'=>sql('SELECT username FROM users ORDER BY username')->fetchAll(PDO::FETCH_COLUMN)],
+        'authors' => ['rows'=>sql('SELECT username FROM users WHERE disabled=0 AND hidden_from_authors=0 ORDER BY username')->fetchAll(PDO::FETCH_COLUMN)],
         default => fail(404, 'Unknown action.'),
     });
 } catch (HttpError $error) {
