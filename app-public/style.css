@@ -486,3 +486,57 @@ body:has(#player:not([hidden])) main { padding-bottom: calc(var(--record-size) +
 .admin-panel .generated-account:not(:empty) { display: grid; gap: .4rem; margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--rule); }
 .admin-panel .generated-account button { justify-self: start; }
 .rating-columns:not(:has(.your-rating)) { grid-template-columns: minmax(0, 1fr); }
+
+#notifications { position: relative; }
+#notification-bell {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    padding: .3rem;
+    border-color: transparent;
+}
+#notification-count {
+    padding: 0 .25rem;
+    background: var(--lime);
+    color: var(--ink);
+    font-size: .72rem;
+    font-weight: 500;
+}
+#notification-panel {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + .4rem);
+    right: min(0px, var(--notification-offset, 0px));
+    width: min(29rem, calc(100vw - 2rem));
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    box-shadow: 3px 3px 0 #13131325;
+}
+.notification-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+    padding: .55rem .75rem;
+    border-bottom: 1px solid var(--ink);
+}
+.notification-header h2 { font: 900 1.45rem/1 var(--display); text-transform: uppercase; }
+#notification-read-all, #notification-more { font-size: .78rem; }
+.notification-history { max-height: min(25rem, 50vh); overflow: auto; }
+#notification-list { list-style: none; margin: 0; padding: 0; }
+#notification-list li + li { border-top: 1px solid #2223; }
+#notification-list a {
+    display: grid;
+    gap: .15rem;
+    padding: .5rem .75rem;
+    border-left: 4px solid transparent;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+#notification-list a:hover { background: #eeede7; }
+#notification-list a:focus-visible { outline-offset: -2px; }
+#notification-list [data-unread] a { border-left-color: var(--lime); }
+.notification-summary strong { font: 700 1.25rem/1 var(--display); }
+.notification-preview { font-size: .85rem; }
+.notification-time { font-size: .75rem; color: var(--mute); }
+#notification-status:not(:empty), #notification-more { margin: .6rem .75rem; }

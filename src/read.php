@@ -1,9 +1,10 @@
 <?php
 declare(strict_types=1);
 
-function library(int $user): array
+function library(int $user, ?int $target = null): array
 {
-    $tracks = ($_GET['mode'] ?? '') !== 'versions';
+    $filters = $target === null ? $_GET : [];
+    $tracks = ($filters['mode'] ?? '') !== 'versions';
     $params = [];
     $where = ['t.deleted=0'];
     if ($tracks) {
@@ -11,19 +12,19 @@ function library(int $user): array
     } else {
         $join = 'JOIN versions v ON v.track_id=t.id AND v.deleted=0';
     }
-    $search = trim(input('q', 200, true, $_GET));
+    $search = trim(input('q', 200, true, $filters));
     if ($search !== '') {
         $where[] = '(LOCATE(?,t.title)>0 OR LOCATE(?,t.description)>0 OR LOCATE(?,v.name)>0 OR LOCATE(?,v.description)>0
             OR EXISTS (SELECT 1 FROM track_tags st JOIN tags sg ON sg.id=st.tag_id WHERE st.track_id=t.id AND LOCATE(?,sg.name)>0))';
         array_push($params, $search, $search, $search, $search, $search);
     }
-    $author = input('author', 64, true, $_GET);
+    $author = input('author', 64, true, $filters);
     if ($author !== '') {
         $where[] = 'u.username=?';
         $params[] = $author;
     }
     foreach (['after' => '>=', 'before' => '<'] as $field => $operator) {
-        $date = input($field, 10, true, $_GET);
+        $date = input($field, 10, true, $filters);
         if ($date !== '') {
             if (!preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $date, $matches)
                 || !checkdate((int) $matches[2], (int) $matches[3], (int) $matches[1])) {
@@ -33,7 +34,7 @@ function library(int $user): array
             $params[] = $date;
         }
     }
-    $tagFilter = input('tags', 512, true, $_GET);
+    $tagFilter = input('tags', 512, true, $filters);
     foreach (array_unique(array_map('trim', explode(',', $tagFilter))) as $tag) {
         if ($tag === '') {
             continue;
@@ -41,7 +42,7 @@ function library(int $user): array
         $where[] = 'EXISTS (SELECT 1 FROM track_tags ft JOIN tags f ON f.id=ft.tag_id WHERE ft.track_id=t.id AND f.name=?)';
         $params[] = $tag;
     }
-    $minimum = input('rating', 1, true, $_GET);
+    $minimum = input('rating', 1, true, $filters);
     if ($minimum !== '') {
         if (!in_array($minimum, ['1','2','3','4','5'], true)) {
             fail(422, 'Choose a rating from 1 to 5.');
@@ -49,11 +50,11 @@ function library(int $user): array
         $where[] = 'r.average >= ?';
         $params[] = (int) $minimum;
     }
-    if (($_GET['master'] ?? '') === '1') {
+    if (($filters['master'] ?? '') === '1') {
         $where[] = 'v.id=t.master_id';
     }
     $sortDate = $tracks ? 't.updated_at' : 'v.created_at';
-    $order = match ($_GET['sort'] ?? '') {
+    $order = match ($filters['sort'] ?? '') {
         'oldest' => "$sortDate ASC",
         'author' => 'u.username ASC',
         'rating' => 'average DESC, votes DESC',
@@ -61,7 +62,11 @@ function library(int $user): array
         'tags' => 'first_tag IS NULL, first_tag ASC',
         default => "$sortDate DESC",
     };
-    $page = page();
+    if ($target !== null) {
+        $where[] = 't.id=?';
+        $params[] = $target;
+    }
+    $page = $target === null ? page() : 1;
     $offset = ($page - 1) * 50;
     $reviewState = $tracks ? ', ' . updatedSinceRatingSql() . ' AS updated_since_rating' : '';
     if ($tracks) {
@@ -82,6 +87,9 @@ function library(int $user): array
     foreach ($rows as &$row) {
         $row['message_count'] = $counts[$row['track_id']] ?? 0;
         $row['tags'] = $tags[$row['track_id']] ?? [];
+    }
+    if ($target !== null) {
+        return ['row'=>$rows[0] ?? null];
     }
     $totals = sql('SELECT
         (SELECT COUNT(*) FROM tracks WHERE deleted=0) AS tracks,
@@ -176,4 +184,40 @@ function activity(?int $track, int $limit = 50): array
         LEFT JOIN versions v ON v.id=a.version_id'
         . ($track ? ' WHERE a.track_id=?' : '') . " ORDER BY a.id DESC LIMIT $fetch OFFSET $offset", $track ? [$track] : [])->fetchAll();
     return ['rows' => array_slice($rows, 0, $limit), 'more' => count($rows) > $limit];
+}
+
+// Active tracks are visible to every authenticated role, as in the Library.
+function notificationScope(): string
+{
+    return 'FROM notifications n JOIN activity_log a ON a.id=n.activity_id
+        JOIN tracks t ON t.id=a.track_id WHERE n.recipient_id=? AND t.deleted=0';
+}
+
+function unreadNotifications(int $recipient): array
+{
+    return ['unread'=>(int) sql('SELECT COUNT(*) ' . notificationScope()
+        . ' AND n.read_at IS NULL', [$recipient])->fetchColumn()];
+}
+
+function notifications(int $recipient, ?int $before): array
+{
+    $rows = sql("SELECT n.activity_id AS id,n.read_at,a.action,a.track_id,a.created_at,
+        u.username,t.title,CASE WHEN m.deleted_at IS NULL THEN LEFT(m.message,160) END AS preview,m.reply_to_id,
+        v.name AS version_name,JSON_EXTRACT(a.details,'$.score') AS score
+        FROM notifications n JOIN activity_log a ON a.id=n.activity_id
+        JOIN tracks t ON t.id=a.track_id JOIN users u ON u.id=a.actor
+        LEFT JOIN versions v ON v.id=a.version_id AND v.deleted=0
+        LEFT JOIN track_messages m ON a.action='message_posted' AND m.track_id=t.id
+            AND m.id=JSON_UNQUOTE(JSON_EXTRACT(a.details,'$.message_id'))
+        WHERE n.recipient_id=? AND t.deleted=0"
+        . ($before === null ? '' : ' AND n.activity_id<?')
+        . ' ORDER BY n.activity_id DESC LIMIT 21', $before === null ? [$recipient] : [$recipient,$before])->fetchAll();
+    return ['rows'=>array_slice($rows, 0, 20), 'more'=>count($rows) > 20];
+}
+
+function readNotifications(int $recipient, ?int $id): array
+{
+    sql('UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE recipient_id=? AND read_at IS NULL'
+        . ($id === null ? '' : ' AND activity_id=?'), $id === null ? [$recipient] : [$recipient,$id]);
+    return unreadNotifications($recipient);
 }

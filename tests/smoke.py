@@ -53,7 +53,8 @@ def anonymous(base):
         assert b'TDAHouse Labs' in page.read()
         assert "frame-ancestors 'none'" in page.headers['Content-Security-Policy']
     client = Client(base)
-    for action in ['library', 'track', 'master_discussion', 'activity', 'audio', 'authors', 'tags']:
+    for action in ['library', 'track', 'master_discussion', 'activity', 'audio', 'authors', 'tags',
+                   'notification_count', 'notifications', 'library_target']:
         client.call(action, status=401, query={'version': 1})
     client.call('create_track', form={'title': 'Denied'}, headers={'X-CSRF-Token': 'wrong'}, status=403)
     client.call('create_track', form={'title': 'Denied'}, status=401)
@@ -65,8 +66,9 @@ def integration(options):
     creator = Client(options.url)
     contributor = Client(options.url)
     administrator = Client(options.url)
-    for client, name in zip([creator, contributor, administrator], options.users):
-        client.login(name, getpass.getpass(f'Password for {name}: '))
+    passwords = [getpass.getpass(f'Password for {name}: ') for name in options.users]
+    for client, name, password in zip([creator, contributor, administrator], options.users, passwords):
+        client.login(name, password)
     title = 'Integration ' + uuid.uuid4().hex
     creator.call('create_with_audio', form={'title': title, 'name': 'Invalid'}, audio=b'not an MP3', status=422)
     assert not creator.call('library', query={'q': title})[0]['rows']
@@ -88,8 +90,9 @@ def integration(options):
     creator.call('edit_track', form=base | {'title': title, 'description': '<script>text</script>'})
     contributor.call('upload', form=base | {'name': 'Child', 'parent': root}, audio=original)
     fork = creator.call('upload', form=base | {'name': 'Fork', 'parent': root, 'make_master': 1}, audio=original)[0]
+    contributor.call('upload', form=base | {'name': 'Contributor fork', 'parent': root}, audio=original)
     tree = creator.call('track', query=base)[0]
-    assert [n['parent_id'] for n in tree['versions']] == [None, root, root]
+    assert [n['parent_id'] for n in tree['versions']] == [None, root, root, root]
     assert tree['track']['master_id'] == fork['version'] == tree['versions'][2]['id']
     child = tree['versions'][1]['id']
     target = base | {'version': child}
@@ -141,10 +144,38 @@ def integration(options):
     creator.call('delete_version', form=base | {'version': root, 'confirm': 1, 'replacement': replacement})
     tree = creator.call('track', query=base)[0]
     assert tree['versions'][0]['deleted'] == 1 and tree['versions'][2]['parent_id'] == root
+    # Verify the notification history for this fixture independently of earlier smoke runs.
+    post = contributor.call('post_message', form=base | {'message': 'First message'})[0]['message_id']
+    contributor.call('post_message', form=base | {'message': 'A reply', 'reply_to': post})
+    contributor.call('edit_message', form=base | {'message_id': post, 'message': 'Edited preview'})
+    creator.call('post_message', form=base | {'message': 'Own message'})
+    contributor.call('rate', form=base | {'version': replacement, 'score': 4})
+    contributor.call('rate', form=base | {'version': replacement, 'score': 5})
+    rows = [row for row in creator.call('notifications')[0]['rows'] if row['track_id'] == track]
+    assert [row['action'] for row in rows] == [
+        'rating_added', 'message_posted', 'message_posted', 'version_uploaded', 'version_uploaded',
+    ]
+    assert int(rows[0]['score']) == 4 and int(rows[1]['reply_to_id']) == post
+    assert rows[2]['preview'] == 'Edited preview' and all(row['read_at'] is None for row in rows)
+    notification = {'id': rows[0]['id']}
+    contributor.call('read_notification', form=notification | {'recipient_id': tree['track']['creator']})
+    assert all(row['track_id'] != track for row in contributor.call('notifications')[0]['rows'])
+    assert creator.call('notifications')[0]['rows'][0]['read_at'] is None
+    creator.call('read_notification', form=notification, headers={'X-CSRF-Token': 'wrong'}, status=403)
+    unread = creator.call('notification_count')[0]['unread']
+    assert creator.call('read_notification', form=notification)[0]['unread'] == unread - 1
+    another_session = Client(options.url)
+    another_session.login(options.users[0], passwords[0])
+    assert another_session.call('notifications')[0]['rows'][0]['read_at']
+    assert creator.call('read_all_notifications', form={})[0]['unread'] == 0
+    assert all(row['read_at'] for row in another_session.call('notifications')[0]['rows'])
+    assert creator.call('library_target', query=base | {'q': 'no match', 'page': 200})[0]['row']['track_id'] == track
     creator.call('remove_tag', form=base | {'tag_id': tree['tags'][0]['id']})
     creator.call('delete_track', form=base | {'confirm': 1}, status=403)
     administrator.call('delete_track', form=base | {'confirm': 1})
     creator.call('track', query=base, status=404)
+    assert creator.call('library_target', query=base)[0]['row'] is None
+    assert all(row['track_id'] != track for row in creator.call('notifications')[0]['rows'])
     actions = {row['action'] for row in creator.call('activity', query=base)[0]['rows']}
     assert actions >= {'version_uploaded', 'fork_created', 'master_changed', 'track_deleted',
                        'rating_added', 'rating_edited', 'rating_deleted', 'tag_added', 'tag_removed'}

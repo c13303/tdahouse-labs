@@ -40,6 +40,11 @@ function change(int $actor, int $track, string $action, ?int $version, array $de
 {
     sql('INSERT INTO activity_log(actor,track_id,action,version_id,details) VALUES (?,?,?,?,?)',
         [$actor,$track,$action,$version,json_encode((object) $details, JSON_THROW_ON_ERROR)]);
+    if (in_array($action, ['message_posted', 'version_uploaded', 'rating_added'], true)) {
+        $activity = (int) db()->lastInsertId();
+        sql('INSERT INTO notifications(recipient_id,activity_id)
+            SELECT creator,? FROM tracks WHERE id=? AND creator<>?', [$activity,$track,$actor]);
+    }
     sql('UPDATE tracks SET updated_at=CURRENT_TIMESTAMP WHERE id=?', [$track]);
 }
 

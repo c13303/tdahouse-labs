@@ -56,6 +56,10 @@ try {
             return;
         }
         session_write_close();
+        if ($action === 'read_notification' || $action === 'read_all_notifications') {
+            jsonResponse(readNotifications((int) $user['id'], $action === 'read_notification' ? identifier('id') : null));
+            return;
+        }
         if ($action === 'create_user') {
             jsonResponse(createAccount($user), 201);
             return;
@@ -89,6 +93,9 @@ try {
     jsonResponse(match ($action) {
         'admin_users' => editableAccounts($user),
         'library' => library((int) $user['id']),
+        'library_target' => library((int) $user['id'], identifier('track', $_GET)),
+        'notification_count' => unreadNotifications((int) $user['id']),
+        'notifications' => notifications((int) $user['id'], identifier('before', $_GET, true)),
         'track_messages' => trackMessages(identifier('track', $_GET), identifier('before_message', $_GET, true)),
         'master_discussion' => masterDiscussion(identifier('track', $_GET), (int) $user['id']),
         'track' => trackDetail(identifier('track', $_GET)),

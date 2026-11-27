@@ -26,6 +26,25 @@ header('Cache-Control: no-store');
         <form id="global-search" role="search"><input id="search" type="search" aria-label="Search library" placeholder="Search tracks, versions, tags…" maxlength="200"><kbd aria-hidden="true">[/]</kbd></form>
         <span id="identity"></span>
         <a id="admin-link" href="#admin" hidden>Admin</a>
+        <div id="notifications">
+            <button id="notification-bell" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notification-panel">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>
+                </svg>
+                <span id="notification-count" aria-hidden="true" hidden></span>
+            </button>
+            <section id="notification-panel" aria-labelledby="notification-heading" hidden>
+                <div class="notification-header">
+                    <h2 id="notification-heading">Notifications</h2>
+                    <button id="notification-read-all" type="button">Mark all as read</button>
+                </div>
+                <div class="notification-history">
+                    <ul id="notification-list"></ul>
+                    <p id="notification-status" role="status"></p>
+                    <button id="notification-more" type="button" hidden>Load older notifications</button>
+                </div>
+            </section>
+        </div>
         <button id="logout" type="button">Sign out</button>
     </div>
 </header>

@@ -2,6 +2,7 @@ import { h, button, link, date, field, text, select, badge, rating, hiddenFields
 import { trackView, createView } from './track.js';
 import { events } from './events.js';
 import { discussionView } from './discussion.js';
+import { notificationCenter } from './notifications.js';
 import { player } from './player.js';
 
 const $ = id => document.getElementById(id);
@@ -71,6 +72,12 @@ async function request(action, params, form) {
         method: 'POST', body: form, headers: { 'X-CSRF-Token': session.csrf },
     } : {}));
 }
+
+const notifications = notificationCenter(request, track => {
+    const target = '#library?open=' + track;
+    if (location.hash === target) render();
+    else location.hash = target;
+});
 
 function upload(action, form, progress, percent) {
     return new Promise((resolve, reject) => {
@@ -274,6 +281,13 @@ function masterPanels(id, detail, refresh) {
 
 async function library(query, openTrack) {
     const [data, authors] = await Promise.all([request('library', Object.fromEntries(query)), request('authors')]);
+    const hasTarget = /^[1-9]\d*$/.test(openTrack || '');
+    let missingTrack = false;
+    if (hasTarget && !data.rows.some(row => String(row.track_id) === openTrack)) {
+        const { row } = await request('library_target', { track: openTrack });
+        if (row) data.rows.unshift(row);
+        else missingTrack = true;
+    }
     const value = key => query.get(key) || '';
     const filters = h('form', { class: 'filters', 'aria-label': 'Library filters', onsubmit: event => {
         event.preventDefault();
@@ -419,12 +433,17 @@ async function library(query, openTrack) {
         entry.addEventListener('click', event => {
             if (!event.target.closest('a, button') && !window.getSelection()?.toString()) toggle();
         });
-        if (String(id) === openTrack) requestAnimationFrame(() => { if (entry.isConnected) open(); });
+        if (String(id) === openTrack) requestAnimationFrame(() => {
+            if (!entry.isConnected) return;
+            open();
+            entry.scrollIntoView({ block: 'nearest' });
+        });
         return [entry, discussion];
     });
     return h('section', { class: 'catalog', 'aria-label': 'Library' },
         h('h1', { class: 'visually-hidden' }, 'Library'),
         filters,
+        missingTrack && h('p', { class: 'empty', role: 'status' }, 'This track is no longer available.'),
         rows.length ? h('div', { class: 'table-wrap' }, h('table', {},
             h('thead', {}, h('tr', {}, [
                 h('span', { class: 'visually-hidden' }, 'Discussion and playback'),
@@ -475,6 +494,7 @@ async function render() {
     const [page, id = ''] = route.split('/');
     const query = new URLSearchParams(search);
     $('account-bar').hidden = !session?.user;
+    notifications.setUser(session?.user?.id);
     $('admin-link').hidden = !can('admin');
     $('new-track-action').hidden = !can('manage') || ['track', 'new', 'activity', 'admin'].includes(page);
     $('identity').textContent = session?.user?.username || '';
