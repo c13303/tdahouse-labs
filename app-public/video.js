@@ -16,6 +16,7 @@ function availability(seconds) {
 
 export function videoExportPanel(track, ctx) {
     let selected, selectionKey, timer, polling = 0, enabled = false, sending = false;
+    let occupied = new Set();
     let length = 0, limit = 0, rangeStart = 0, rangeEnd = 0, opening = 0, frame = 0;
     const preset = select('preset', presets.map(([id, name, dimensions]) => [id, name + ' · ' + dimensions]));
     const full = text('full', '1', { type: 'checkbox' });
@@ -67,7 +68,8 @@ export function videoExportPanel(track, ctx) {
         start.disabled = end.disabled = slidersDisabled;
         full.disabled = !ready || length > limit;
         listen.disabled = !ready;
-        generate.disabled = !ready || !enabled || sending;
+        generate.disabled = !ready || !enabled || sending || !preset.value || occupied.has(preset.value);
+        open.hidden = !selected || !!selected.deleted || occupied.size === presets.length;
         start.max = end.max = length || 1;
         start.value = rangeStart;
         end.value = rangeEnd;
@@ -80,7 +82,7 @@ export function videoExportPanel(track, ctx) {
     }
 
     function applyPreset() {
-        const seconds = presets.find(([id]) => id === preset.value)[3];
+        const seconds = presets.find(([id]) => id === preset.value)?.[3] ?? 0;
         full.checked = length >= 100 && length <= limit && seconds === 0;
         rangeStart = 0;
         rangeEnd = Math.min(length, seconds ? seconds * 1000 : limit);
@@ -118,7 +120,7 @@ export function videoExportPanel(track, ctx) {
     preset.addEventListener('change', applyPreset);
 
     async function openDialog() {
-        if (!enabled || !selected || selected.deleted || modal.open) return;
+        if (!enabled || open.hidden || modal.open) return;
         const token = ++opening;
         const params = {track, version: selected.id};
         backdropPress = false;
@@ -195,29 +197,20 @@ export function videoExportPanel(track, ctx) {
         payload.set('start', (rangeStart / 1000).toFixed(3));
         payload.set('duration', ((rangeEnd - rangeStart) / 1000).toFixed(3));
         stopPreview();
-        queue(payload, true);
-    }
-
-    function regenerate(job) {
-        const payload = new FormData();
-        for (const [field, value] of Object.entries({
-            track, version: job.version_id, preset: job.preset, start: job.start_ms / 1000,
-            duration: job.duration_ms / 1000, background: '#' + job.background, regenerate: '1',
-        })) payload.set(field, value);
         queue(payload);
     }
 
-    async function queue(payload, fromModal = false) {
+    async function queue(payload) {
         if (!enabled || sending) return;
         const key = selectionKey;
         const token = opening;
         sending = true;
         syncTime();
-        (fromModal ? formStatus : status).textContent = '';
+        formStatus.textContent = '';
         try {
             const result = await ctx.request('queue_video', null, payload);
             if (key === selectionKey) {
-                if (fromModal && token === opening && modal.open) {
+                if (token === opening && modal.open) {
                     controls.hidden = true;
                     confirmation.hidden = false;
                     const ready = result.state === 'completed';
@@ -231,7 +224,7 @@ export function videoExportPanel(track, ctx) {
                 status.textContent = result.state === 'completed' ? 'Matching video available below.' : '';
             }
         } catch (error) {
-            if (key === selectionKey) (fromModal && token === opening && modal.open ? formStatus : status).textContent = error.message;
+            if (key === selectionKey) (token === opening && modal.open ? formStatus : status).textContent = error.message;
         } finally {
             sending = false;
             syncTime();
@@ -239,26 +232,28 @@ export function videoExportPanel(track, ctx) {
         }
     }
 
-    const canceling = new Set();
-    async function cancel(job) {
-        if (canceling.has(job.id)) return;
-        canceling.add(job.id);
+    const removing = new Set();
+    async function removeJob(job) {
+        const completed = job.state === 'completed';
+        if (removing.has(job.id) || (completed && !window.confirm('Delete this video export?'))) return;
+        removing.add(job.id);
         const key = selectionKey;
         const payload = new FormData();
         payload.set('track', track);
         payload.set('id', job.id);
         try {
-            await ctx.request('cancel_video', null, payload);
-            if (key === selectionKey) status.textContent = 'Video export canceled.';
+            if (completed) payload.set('confirm', '1');
+            await ctx.request(completed ? 'delete_video' : 'cancel_video', null, payload);
+            if (key === selectionKey) status.textContent = completed ? 'Video deleted.' : 'Video export canceled.';
         } catch (error) {
             if (key === selectionKey) status.textContent = error.message;
         } finally {
             if (element.isConnected) await refresh();
-            canceling.delete(job.id);
+            removing.delete(job.id);
         }
     }
 
-    function group(title, rows) {
+    function group(title, rows, showVersion = false) {
         if (!rows.length) return null;
         return h('section', {}, h('h3', {}, title), ...rows.map(job => {
             const name = presets.find(([id]) => id === job.preset)[1];
@@ -266,7 +261,7 @@ export function videoExportPanel(track, ctx) {
             let detail;
             if (job.state === 'completed') {
                 detail = h('div', { class: 'actions' }, link('Download MP4', ctx.endpoint('video_download', { id: job.id })),
-                    Number(job.current_artwork) && enabled && button('Regenerate', () => regenerate(job)),
+                    button('Delete', () => removeJob(job), 'danger'),
                     h('small', {}, availability(job.remaining)));
             } else if (job.state === 'generating') {
                 detail = h('div', {}, 'Generating · ' + job.progress + '%',
@@ -275,8 +270,9 @@ export function videoExportPanel(track, ctx) {
                 detail = h('div', {}, job.state === 'queued' ? 'Queued' : job.error);
             }
             const pending = job.state === 'queued' || job.state === 'generating';
-            const remove = pending && button('Cancel', () => cancel(job));
+            const remove = pending && button('Cancel', () => removeJob(job));
             return h('div', { class: 'video-job' }, h('strong', {}, name),
+                showVersion && h('small', {}, job.version_name),
                 h('small', {}, range, Number(job.current_artwork) ? '' : ' · Previous artwork'), detail,
                 remove && h('div', { class: 'actions' }, remove));
         }));
@@ -289,12 +285,22 @@ export function videoExportPanel(track, ctx) {
             const result = await ctx.request('video_exports', { track, version: selected?.id ?? '' });
             if (revision !== polling || !element.isConnected) return;
             enabled = result.enabled;
+            occupied = new Set(result.jobs.filter(job => job.state !== 'failed').map(job => job.preset));
+            const currentFormat = preset.value;
+            for (const option of preset.options) option.disabled = occupied.has(option.value);
+            if (occupied.has(currentFormat) || !currentFormat) {
+                preset.value = presets.find(([id]) => !occupied.has(id))?.[0] ?? '';
+                if (preset.value) applyPreset();
+            }
             open.disabled = !enabled;
             syncTime();
             if (!enabled) status.textContent = 'The video worker is currently unavailable.';
             const master = result.jobs.filter(job => String(job.version_id) === String(result.master));
-            const other = result.jobs.filter(job => String(job.version_id) !== String(result.master));
-            jobs.replaceChildren(...[group('Selected version', other), group('Master — available videos', master)].filter(Boolean));
+            const nonMaster = result.jobs.filter(job => String(job.version_id) !== String(result.master));
+            const chosen = nonMaster.filter(job => String(job.version_id) === String(selected?.id));
+            const other = nonMaster.filter(job => String(job.version_id) !== String(selected?.id));
+            jobs.replaceChildren(...[group('Selected version', chosen), group('Master — available videos', master),
+                group('Other versions', other, true)].filter(Boolean));
             const running = result.jobs.some(job => ['queued', 'generating'].includes(job.state));
             timer = setTimeout(() => { if (element.isConnected) refresh(); }, running ? 1500 : 15000);
         } catch (error) {

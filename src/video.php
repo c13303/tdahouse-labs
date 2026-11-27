@@ -91,9 +91,8 @@ function queueVideo(array $user): array
     $preset = required('preset', 12);
     $background = strtolower(required('background', 7));
     $full = input('full', 1);
-    $force = input('regenerate', 1);
     if (!isset(VIDEO_PRESETS[$preset]) || !preg_match('/\A#[0-9a-f]{6}\z/', $background)
-        || !in_array($full, ['', '1'], true) || !in_array($force, ['', '1'], true)) {
+        || !in_array($full, ['', '1'], true)) {
         fail(422, 'Choose valid video settings.');
     }
     $source = videoSource($track, $version, user: (int) $user['id']);
@@ -108,19 +107,21 @@ function queueVideo(array $user): array
     try {
         $source = videoSource($track, $version, true, (int) $user['id']);
         $fingerprint = hash('sha256', json_encode([VIDEO_RENDER_REVISION,$source,$preset,$start,$duration,$background], JSON_THROW_ON_ERROR));
-        $rows = sql("SELECT e.id,e.state,e.file_key FROM video_exports e CROSS JOIN video_settings s
-            WHERE s.id=1 AND e.track_id=? AND e.version_id=? AND e.fingerprint=?
-            AND (e.state IN ('queued','generating') OR (e.state='completed' AND " . videoAvailability() . '))
-            ORDER BY e.id DESC', [$track,$version,$fingerprint]);
+        $rows = sql("SELECT e.id,e.state,e.file_key,e.fingerprint FROM video_exports e JOIN versions v ON v.id=e.version_id CROSS JOIN video_settings s
+            WHERE s.id=1 AND e.track_id=? AND e.preset=?
+            AND (e.export_slot=1 OR (e.export_slot=2 AND v.deleted=0 AND " . videoAvailability() . '))
+            ORDER BY e.export_slot', [$track,$preset]);
         foreach ($rows as $row) {
-            if ($row['state'] !== 'completed' || (!$force && is_file(videoPath($row['file_key'])))) {
-                db()->commit();
-                return ['id'=>$row['id'], 'state'=>$row['state']];
+            if ($row['state'] === 'completed' && !is_file(videoPath($row['file_key']))) {
+                continue;
             }
-        }
-        if ((int) sql("SELECT COUNT(*) FROM video_exports WHERE track_id=? AND state IN ('queued','generating')",
-            [$track])->fetchColumn() >= 10) {
-            fail(429, 'This track already has ten pending exports. Wait for an export to finish.');
+            if ($row['fingerprint'] !== $fingerprint) {
+                fail(409, $row['state'] === 'completed'
+                    ? 'Delete the existing export for this format before generating another.'
+                    : 'An export for this format is already queued or generating on this track.');
+            }
+            db()->commit();
+            return ['id'=>$row['id'], 'state'=>$row['state']];
         }
         sql('INSERT INTO video_exports(track_id,version_id,artwork_key,fingerprint,preset,start_ms,duration_ms,background,file_key)
             VALUES (?,?,?,?,?,?,?,?,?)', [$track,$version,$source['artwork_key'],$fingerprint,$preset,$start,$duration,$background,bin2hex(random_bytes(24))]);
@@ -149,23 +150,37 @@ function cancelVideo(array $user): array
     return ['id'=>$id];
 }
 
+function deleteVideo(array $user): array
+{
+    requirePermission($user, 'download');
+    requirePermission($user, 'manage');
+    confirmDeletion();
+    $id = identifier('id');
+    $track = identifier('track');
+    $key = sql("SELECT e.file_key FROM video_exports e JOIN tracks t ON t.id=e.track_id
+        WHERE e.id=? AND e.track_id=? AND (t.disabled=0 OR t.creator=?) AND e.state='completed'",
+        [$id,$track,$user['id']])->fetchColumn();
+    if (!$key || !sql("DELETE e FROM video_exports e JOIN tracks t ON t.id=e.track_id
+        WHERE e.id=? AND e.track_id=? AND (t.disabled=0 OR t.creator=?) AND e.state='completed'",
+        [$id,$track,$user['id']])->rowCount()) {
+        fail(404, 'This video is no longer available.');
+    }
+    @unlink(videoPath($key));
+    return ['id'=>$id];
+}
+
 function completeVideoExport(array $job): array
 {
     db()->beginTransaction();
     try {
         videoSource((int) $job['track_id'], (int) $job['version_id'], true);
+        $params = [$job['track_id'],$job['preset']];
+        $previous = sql('SELECT file_key FROM video_exports WHERE track_id=? AND preset=? AND export_slot=2 FOR UPDATE',
+            $params)->fetchAll(PDO::FETCH_COLUMN);
+        sql('DELETE FROM video_exports WHERE track_id=? AND preset=? AND export_slot=2', $params);
         if (sql("UPDATE video_exports SET state='completed',progress=100,completed_at=UTC_TIMESTAMP()
             WHERE id=? AND state='generating'", [$job['id']])->rowCount() === 0) {
             throw new VideoExportCanceled();
-        }
-        $matching = "track_id=? AND version_id=? AND artwork_key <=> ? AND preset=? AND start_ms=?
-            AND duration_ms=? AND background=? AND state='completed' AND id<>?";
-        $params = [$job['track_id'],$job['version_id'],$job['artwork_key'],$job['preset'],$job['start_ms'],
-            $job['duration_ms'],$job['background'],$job['id']];
-        $previous = sql("SELECT file_key FROM video_exports WHERE $matching FOR UPDATE", $params)->fetchAll(PDO::FETCH_COLUMN);
-
-        if ($previous) {
-            sql("DELETE FROM video_exports WHERE $matching", $params);
         }
         db()->commit();
         return $previous;
@@ -180,14 +195,14 @@ function listVideos(array $user): array
     requirePermission($user, 'download');
     $track = identifier('track', $_GET);
     $version = identifier('version', $_GET, true);
-    $rows = sql("SELECT e.id,e.version_id,e.preset,e.start_ms,e.duration_ms,e.background,e.state,e.progress,e.error,e.file_key,t.master_id,
+    $rows = sql("SELECT e.id,e.version_id,e.preset,e.start_ms,e.duration_ms,e.background,e.state,e.progress,e.error,e.file_key,t.master_id,v.name AS version_name,
             CAST(e.artwork_key AS BINARY) <=> CAST(t.artwork_key AS BINARY) AS current_artwork,
             TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), TIMESTAMPADD(DAY, s.retention_days, e.completed_at)) AS remaining
         FROM video_exports e JOIN tracks t ON t.id=e.track_id JOIN versions v ON v.id=e.version_id
-        CROSS JOIN video_settings s WHERE s.id=1 AND t.id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=?) AND v.deleted=0
-        AND (v.id=t.master_id OR v.id=?) AND (e.state IN ('queued','generating')
-        OR (e.state='failed' AND e.created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY)
-        OR (e.state='completed' AND " . videoAvailability() . ')) ORDER BY e.id DESC', [$track,$user['id'],$version]);
+        CROSS JOIN video_settings s WHERE s.id=1 AND t.id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=?)
+        AND (e.state IN ('queued','generating')
+        OR (v.deleted=0 AND (v.id=t.master_id OR v.id=?) AND e.state='failed' AND e.created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY)
+        OR (v.deleted=0 AND e.state='completed' AND " . videoAvailability() . ')) ORDER BY e.id DESC', [$track,$user['id'],$version]);
     $jobs = [];
     $master = null;
     foreach ($rows as $row) {

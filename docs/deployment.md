@@ -75,15 +75,16 @@ audio preview. Track Manage queues exports in MySQL. Its panel polls for FFmpeg
 progress and lists selected-version and current-master exports. Downloads use
 the existing download permission and an authenticated endpoint. The export
 fingerprint includes the audio version, artwork identity, preset, time range,
-background color and render revision. Regenerating an export replaces the previous file for the same version,
-artwork and settings once the new video is complete.
+background color and render revision. Each track has one completed export and one pending job per output format.
+Track managers can delete a completed export to make its format available
+for a new export.
 
 Migration `008.sql` creates the queue and initializes retention to three days.
 Admin can set a period from 1 to 30 days. The application computes availability
 from each file's completion time and the current setting. Cleanup permanently
 removes expired files, so a later retention increase can only extend files that
 still exist. Admin can use **Purge all videos** to delete all completed
-exports immediately. Queued and active jobs continue. Export limits are 30 minutes per video, ten pending jobs per track,
+exports immediately. Queued and active jobs continue. Export limits are 30 minutes per video, one pending job per format per track,
 and one active encoder across this host.
 
 The private directory defaults to `video` alongside the configured audio
