@@ -26,7 +26,7 @@ php cli/users.php enable bob
 php cli/users.php role bob admin
 ```
 
-Password entry requires a terminal. Disabling an account or changing its password invalidates its active sessions and preserves contribution history. Roles and disabled status are checked on every authenticated request. Passwords require 12–72 bytes.
+Password entry requires a terminal. Add `--generate` as the last argument to generate and display a password once in an interactive terminal, for example `php cli/users.php create alice admin --generate` or `php cli/users.php password alice --generate`. Disabling an account or changing its password invalidates its active sessions and preserves contribution history. Roles and disabled status are checked on every authenticated request. Passwords require 12–72 bytes.
 
 ## Loopback verification
 
