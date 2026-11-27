@@ -1,4 +1,4 @@
-import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref, tagInput, panel } from './ui.js';
+import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref, tagInput, panel, disabledTracksFilter } from './ui.js';
 import { trackView, createView } from './track.js';
 import { events } from './events.js';
 import { discussionView } from './discussion.js';
@@ -311,7 +311,7 @@ async function library(query, openTrack) {
     let missingTrack = false;
     if (hasTarget && !data.rows.some(row => String(row.track_id) === openTrack)) {
         const { row } = await request('library_target', { track: openTrack });
-        if (row) data.rows.unshift(row);
+        if (row && (!row.disabled || query.get('disabled') === '1')) data.rows.unshift(row);
         else missingTrack = true;
     }
     const value = key => query.get(key) || '';
@@ -327,7 +327,7 @@ async function library(query, openTrack) {
         field('Author', select('author', [['','All authors'], ...authors.rows.map(name => [name,name])], value('author'))),
         field('Tags', text('tags', value('tags'), { maxlength: 512, placeholder: 'Comma-separated tags…' })),
         field('Min. rating', select('rating', [['','Any rating'], ...[1,2,3,4,5].map(n => [n,n + ' / 5'])], value('rating')))),
-    h('div', { class: 'filter-actions' }, h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library')));
+    h('div', { class: 'filter-actions' }, data.has_disabled && disabledTracksFilter(value('disabled') === '1'), h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library')));
     const sortable = (label, sort, alternate = '') => {
         const next = new URLSearchParams(query);
         const selected = value('sort') === sort;
@@ -362,9 +362,9 @@ async function library(query, openTrack) {
         };
         updateCount(row);
         const rowTags = h('td', {}, row.tags.map(tagLink));
-        const entry = h('tr', { class: 'catalog-entry', 'data-track': id, 'data-version': row.version_id, 'data-title': row.title },
+        const entry = h('tr', { class: 'catalog-entry', 'data-disabled-track': !!row.disabled, 'data-track': id, 'data-version': row.version_id, 'data-title': row.title },
             controls,
-            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), status)),
+            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), row.disabled && badge('Disabled', 'disabled-track-status'), status)),
             author, rowTags, activityCell, score,
             h('td', { class: 'catalog-discussion' }, indicator),
             h('td', { class: 'catalog-actions' }, can('manage') && manageVersions(id)));

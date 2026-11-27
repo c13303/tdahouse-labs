@@ -68,13 +68,13 @@ function storeArtwork(): string
     return $key;
 }
 
-function streamArtwork(int $track): void
+function streamArtwork(int $track, int $user): void
 {
     session_write_close();
     // Open under the same track lock used by replacement, so the file stays readable after unlink.
     db()->beginTransaction();
     try {
-        $key = sql('SELECT artwork_key FROM tracks WHERE id=? AND deleted=0 FOR SHARE', [$track])->fetchColumn();
+        $key = sql('SELECT artwork_key FROM tracks WHERE id=? AND deleted=0 AND (disabled=0 OR creator=?) FOR SHARE', [$track,$user])->fetchColumn();
         $file = $key ? @fopen(artworkPath($key), 'rb') : false;
     } finally {
         db()->commit();

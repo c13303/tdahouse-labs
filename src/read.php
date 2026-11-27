@@ -11,8 +11,11 @@ function library(int $user, ?int $target = null): array
 {
     $filters = $target === null ? $_GET : [];
     $tracks = ($filters['mode'] ?? '') !== 'versions';
-    $params = [];
-    $where = ['t.deleted=0'];
+    $includeDisabled = $target !== null || ($filters['disabled'] ?? '') === '1';
+    $visibility = $includeDisabled ? '(t.disabled=0 OR t.creator=?)' : 't.disabled=0';
+    $params = $includeDisabled ? [$user] : [];
+    $where = ['t.deleted=0', $visibility];
+    $mobile = ($_GET['presentation'] ?? '') === 'mobile';
     if ($tracks) {
         $join = 'LEFT JOIN versions v ON v.id=t.master_id AND v.deleted=0';
     } else {
@@ -57,7 +60,7 @@ function library(int $user, ?int $target = null): array
         $params[] = (int) $minimum;
     }
     if (($filters['master'] ?? '') === '1') {
-        $where[] = 'v.id=t.master_id';
+        $where[] = $mobile && $tracks ? '(v.id=t.master_id OR t.disabled=1)' : 'v.id=t.master_id';
     }
     $sortDate = $tracks ? 't.updated_at' : 'v.created_at';
     $order = match ($filters['sort'] ?? '') {
@@ -78,10 +81,9 @@ function library(int $user, ?int $target = null): array
     if ($tracks) {
         array_unshift($params, $user, $user);
     }
-    $mobile = ($_GET['presentation'] ?? '') === 'mobile';
     $mobileFields = $mobile ? ', SHA2(t.artwork_key,256) AS artwork, v.description AS description' : '';
     $ratingSummary = versionRatingSummarySql();
-    $rows = sql("SELECT t.id AS track_id,t.title,t.description AS track_description,t.updated_at,t.master_id,v.id AS version_id,v.name,
+    $rows = sql("SELECT t.id AS track_id,t.title,t.description AS track_description,t.updated_at,t.master_id,t.disabled,v.id AS version_id,v.name,
         (SELECT COUNT(*) FROM versions cv WHERE cv.track_id=t.id AND cv.deleted=0) AS version_count,
         v.created_at,u.username,r.average,COALESCE(r.votes,0) votes$reviewState$mobileFields,
         (SELECT MIN(g.name) FROM track_tags tt JOIN tags g ON g.id=tt.tag_id WHERE tt.track_id=t.id) first_tag
@@ -100,11 +102,15 @@ function library(int $user, ?int $target = null): array
     if ($target !== null) {
         return ['row'=>$rows[0] ?? null];
     }
-    $totals = sql('SELECT
-        (SELECT COUNT(*) FROM tracks WHERE deleted=0) AS tracks,
-        (SELECT COUNT(*) FROM versions v JOIN tracks t ON t.id=v.track_id WHERE v.deleted=0 AND t.deleted=0) AS versions'
-    )->fetch();
-    return ['rows' => $rows, 'more' => $more, 'totals' => $totals];
+    $totals = sql("SELECT
+        (SELECT COUNT(*) FROM tracks t WHERE t.deleted=0 AND $visibility) AS tracks,
+        (SELECT COUNT(*) FROM versions v JOIN tracks t ON t.id=v.track_id
+            WHERE v.deleted=0 AND t.deleted=0 AND $visibility) AS versions,
+        EXISTS(SELECT 1 FROM tracks WHERE creator=? AND disabled=1 AND deleted=0) AS has_disabled",
+        $includeDisabled ? [$user,$user,$user] : [$user])->fetch();
+    $hasDisabled = (bool) $totals['has_disabled'];
+    unset($totals['has_disabled']);
+    return ['rows' => $rows, 'more' => $more, 'totals' => $totals, 'has_disabled' => $hasDisabled];
 }
 
 // Both catalog queries use the same version-relative status, including reviews of deleted versions.
@@ -128,7 +134,7 @@ function masterDiscussion(int $id, int $user): array
         FROM tracks t LEFT JOIN versions v ON v.id=t.master_id AND v.deleted=0
         LEFT JOIN users u ON u.id=COALESCE(v.author,t.creator)
         LEFT JOIN ratings r ON r.version_id=t.master_id LEFT JOIN users reviewer ON reviewer.id=r.user_id
-        WHERE t.id=? AND t.deleted=0 ORDER BY reviewed_at DESC,reviewer.username', [$user,$user,$id])->fetchAll();
+        WHERE t.id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=?) ORDER BY reviewed_at DESC,reviewer.username', [$user,$user,$id,$user])->fetchAll();
     if (!$rows) {
         fail(404, 'Track not found.');
     }
@@ -169,9 +175,9 @@ function trackTags(array $ids): array
     return $tags;
 }
 
-function trackDetail(int $id): array
+function trackDetail(int $id, int $user): array
 {
-    $track = sql('SELECT t.*,u.username FROM tracks t JOIN users u ON u.id=t.creator WHERE t.id=? AND t.deleted=0', [$id])->fetch();
+    $track = sql('SELECT t.*,u.username FROM tracks t JOIN users u ON u.id=t.creator WHERE t.id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=?)', [$id,$user])->fetch();
     if (!$track) {
         fail(404, 'Track not found.');
     }
@@ -181,17 +187,19 @@ function trackDetail(int $id): array
         FROM versions v JOIN users u ON u.id=v.author WHERE v.track_id=? ORDER BY v.id', [$id])->fetchAll();
     $contributed = sql('SELECT 1 FROM activity_log WHERE track_id=? AND actor<>? LIMIT 1', [$id,$track['creator']])->fetchColumn();
     return ['track' => $track, 'versions' => $versions,
-        'recent' => activity($id, 6)['rows'], 'tags' => trackTags([$id])[$id] ?? [], 'has_other_contributions' => (bool) $contributed];
+        'recent' => activity($id, $user, 6)['rows'], 'tags' => trackTags([$id])[$id] ?? [], 'has_other_contributions' => (bool) $contributed];
 }
 
-function activity(?int $track, int $limit = 50): array
+function activity(?int $track, int $user, int $limit = 50): array
 {
     $offset = (page() - 1) * $limit;
     $fetch = $limit + 1;
     $rows = sql('SELECT a.*,u.username,t.title,t.deleted AS track_deleted,v.name AS version_name FROM activity_log a
         JOIN users u ON u.id=a.actor JOIN tracks t ON t.id=a.track_id
         LEFT JOIN versions v ON v.id=a.version_id'
-        . ($track ? ' WHERE a.track_id=?' : '') . " ORDER BY a.id DESC LIMIT $fetch OFFSET $offset", $track ? [$track] : [])->fetchAll();
+        . ' WHERE (t.disabled=0 OR t.creator=?)'
+        . ($track ? ' AND a.track_id=?' : '') . " ORDER BY a.id DESC LIMIT $fetch OFFSET $offset",
+        $track ? [$user,$track] : [$user])->fetchAll();
     return ['rows' => array_slice($rows, 0, $limit), 'more' => count($rows) > $limit];
 }
 
@@ -199,7 +207,7 @@ function activity(?int $track, int $limit = 50): array
 function notificationScope(): string
 {
     return 'FROM notifications n JOIN activity_log a ON a.id=n.activity_id
-        JOIN tracks t ON t.id=a.track_id WHERE n.recipient_id=? AND t.deleted=0';
+        JOIN tracks t ON t.id=a.track_id WHERE n.recipient_id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=n.recipient_id)';
 }
 
 function unreadNotifications(int $recipient): array
@@ -218,7 +226,7 @@ function notifications(int $recipient, ?int $before): array
         LEFT JOIN versions v ON v.id=a.version_id AND v.deleted=0
         LEFT JOIN track_messages m ON a.action='message_posted' AND m.track_id=t.id
             AND m.id=JSON_UNQUOTE(JSON_EXTRACT(a.details,'$.message_id'))
-        WHERE n.recipient_id=? AND t.deleted=0"
+        WHERE n.recipient_id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=n.recipient_id)"
         . ($before === null ? '' : ' AND n.activity_id<?')
         . ' ORDER BY n.activity_id DESC LIMIT 21', $before === null ? [$recipient] : [$recipient,$before])->fetchAll();
     return ['rows'=>array_slice($rows, 0, 20), 'more'=>count($rows) > 20];

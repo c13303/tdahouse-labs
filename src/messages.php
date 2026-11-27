@@ -22,9 +22,9 @@ function messageRows(string $where, array $params, string $order = ''): array
         WHERE m.deleted_at IS NULL AND $where $order", $params)->fetchAll();
 }
 
-function trackMessages(int $track, ?int $before): array
+function trackMessages(int $track, ?int $before, int $user): array
 {
-    $updated = sql('SELECT updated_at FROM tracks WHERE id=? AND deleted=0', [$track])->fetchColumn();
+    $updated = sql('SELECT updated_at FROM tracks WHERE id=? AND deleted=0 AND (disabled=0 OR creator=?)', [$track,$user])->fetchColumn();
     if (!$updated) {
         fail(404, 'Track not found.');
     }

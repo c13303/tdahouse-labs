@@ -191,6 +191,9 @@ export function trackView(initial, ctx) {
         tag.input.value = '';
         await refresh();
     }, { inline: true });
+    const disabledInput = text('disabled', '', { type: 'hidden' });
+    const toggleTrack = ctx.user.id === data.track.creator && ctx.form('set_track_disabled', 'Disable track',
+        [hiddenFields({ track: trackId }), disabledInput], refresh, { inline: true });
     const removeTrack = ctx.form('delete_track', 'Delete track', hiddenFields({ track: trackId }),
         () => { location.hash = ctx.libraryHash; }, { inline: true, danger: true, confirm: 'Delete this track and all its audio files?' });
 
@@ -205,7 +208,7 @@ export function trackView(initial, ctx) {
             h('div', { class: 'work-row' },
                 panel('Track title', h('div', { class: 'track-title-controls' }, ctx.form('edit_track', 'Save title', [
                     hiddenFields({ track: trackId }), field('Title', titleInput),
-                ], refresh), removeTrack)),
+                ], refresh), toggleTrack, removeTrack)),
                 panel(h('span', {}, 'Audio player', playerName), activePlayer)),
             panel('Activity / history', [link('View full activity', trackLink), recent])),
         h('aside', { class: 'sidebar' },
@@ -262,6 +265,10 @@ export function trackView(initial, ctx) {
         tags.replaceChildren(...data.tags.map(tag => h('span', { class: 'tag' }, link(tag.name, libraryTagHref(ctx.libraryHash.split('?')[1], tag.name)),
             ctx.form('remove_tag', '×', hiddenFields({ track: trackId, tag_id: tag.id }), refresh,
                 { inline: true, submitLabel: 'Remove tag ' + tag.name }))));
+        if (toggleTrack) {
+            disabledInput.value = track.disabled ? '0' : '1';
+            toggleTrack.querySelector('button').textContent = track.disabled ? 'Enable track' : 'Disable track';
+        }
         removeTrack.hidden = !(ctx.user.role === 'admin' || ctx.user.id === track.creator && !data.has_other_contributions);
         recent.replaceChildren(events(data.recent || [], true));
         repaint(initial || uploaded);

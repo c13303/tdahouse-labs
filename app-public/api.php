@@ -94,8 +94,8 @@ try {
             jsonResponse($action === 'queue_video' ? queueVideo($user) : videoSettings($user, true));
             return;
         }
-        if ($action === 'cancel_video') {
-            jsonResponse(cancelVideo($user));
+        if ($action === 'cancel_video' || $action === 'delete_video') {
+            jsonResponse($action === 'cancel_video' ? cancelVideo($user) : deleteVideo($user));
             return;
         }
         if ($action === 'purge_videos') {
@@ -110,11 +110,11 @@ try {
         if ($download) {
             requirePermission($user, 'download');
         }
-        streamAudio(identifier('version', $_GET), $download);
+        streamAudio(identifier('version', $_GET), $download, (int) $user['id']);
         return;
     }
     if ($action === 'artwork' && in_array($method, ['GET','HEAD'], true)) {
-        streamArtwork(identifier('track', $_GET));
+        streamArtwork(identifier('track', $_GET), (int) $user['id']);
         return;
     }
     session_write_close();
@@ -138,10 +138,10 @@ try {
         'library_target' => library((int) $user['id'], identifier('track', $_GET)),
         'notification_count' => unreadNotifications((int) $user['id']),
         'notifications' => notifications((int) $user['id'], identifier('before', $_GET, true)),
-        'track_messages' => trackMessages(identifier('track', $_GET), identifier('before_message', $_GET, true)),
+        'track_messages' => trackMessages(identifier('track', $_GET), identifier('before_message', $_GET, true), (int) $user['id']),
         'master_discussion' => masterDiscussion(identifier('track', $_GET), (int) $user['id']),
-        'track' => trackDetail(identifier('track', $_GET)),
-        'activity' => activity(identifier('track', $_GET, true)),
+        'track' => trackDetail(identifier('track', $_GET), (int) $user['id']),
+        'activity' => activity(identifier('track', $_GET, true), (int) $user['id']),
         'tags' => ['rows'=>sql('SELECT name FROM tags WHERE LOCATE(?,name)>0 OR ?=\'\' ORDER BY name LIMIT 25',
             [$q=input('q',64,true,$_GET),$q])->fetchAll(PDO::FETCH_COLUMN)],
         'authors' => ['rows'=>sql('SELECT username FROM users WHERE disabled=0 AND hidden_from_authors=0 ORDER BY username')->fetchAll(PDO::FETCH_COLUMN)],

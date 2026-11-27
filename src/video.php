@@ -31,10 +31,12 @@ function videoAvailability(): string
     return 'TIMESTAMPADD(DAY, s.retention_days, e.completed_at) > UTC_TIMESTAMP()';
 }
 
-function videoSource(int $track, int $version, bool $lock = false): array
+function videoSource(int $track, int $version, bool $lock = false, ?int $user = null): array
 {
     $row = sql('SELECT t.artwork_key,v.file_key FROM tracks t JOIN versions v ON v.track_id=t.id
-        WHERE t.id=? AND v.id=? AND t.deleted=0 AND v.deleted=0' . ($lock ? ' FOR UPDATE' : ''), [$track,$version])->fetch();
+        WHERE t.id=? AND v.id=? AND t.deleted=0 AND v.deleted=0'
+        . ($user === null ? '' : ' AND (t.disabled=0 OR t.creator=?)')
+        . ($lock ? ' FOR UPDATE' : ''), $user === null ? [$track,$version] : [$track,$version,$user])->fetch();
     if (!$row) {
         fail(404, 'This audio version is unavailable.');
     }
@@ -64,7 +66,7 @@ function videoRangeInfo(array $user): array
 {
     requirePermission($user, 'download');
     requirePermission($user, 'manage');
-    $source = videoSource(identifier('track', $_GET), identifier('version', $_GET));
+    $source = videoSource(identifier('track', $_GET), identifier('version', $_GET), user: (int) $user['id']);
     return ['length_ms'=>videoAudioLength(audioPath($source['file_key'])), 'limit_ms'=>VIDEO_LIMIT_MS];
 }
 
@@ -94,7 +96,7 @@ function queueVideo(array $user): array
         || !in_array($full, ['', '1'], true) || !in_array($force, ['', '1'], true)) {
         fail(422, 'Choose valid video settings.');
     }
-    $source = videoSource($track, $version);
+    $source = videoSource($track, $version, user: (int) $user['id']);
     $length = videoAudioLength(audioPath($source['file_key']));
     $start = $full ? 0 : videoMilliseconds('start');
     $duration = $full ? $length : videoMilliseconds('duration');
@@ -104,7 +106,7 @@ function queueVideo(array $user): array
     $background = substr($background, 1);
     db()->beginTransaction();
     try {
-        $source = videoSource($track, $version, true);
+        $source = videoSource($track, $version, true, (int) $user['id']);
         $fingerprint = hash('sha256', json_encode([VIDEO_RENDER_REVISION,$source,$preset,$start,$duration,$background], JSON_THROW_ON_ERROR));
         $rows = sql("SELECT e.id,e.state,e.file_key FROM video_exports e CROSS JOIN video_settings s
             WHERE s.id=1 AND e.track_id=? AND e.version_id=? AND e.fingerprint=?
@@ -139,8 +141,9 @@ function cancelVideo(array $user): array
     requirePermission($user, 'manage');
     $id = identifier('id');
     $track = identifier('track');
-    if (sql("DELETE FROM video_exports WHERE id=? AND track_id=? AND state IN ('queued','generating')",
-        [$id,$track])->rowCount() === 0) {
+    if (sql("DELETE e FROM video_exports e JOIN tracks t ON t.id=e.track_id
+        WHERE e.id=? AND e.track_id=? AND (t.disabled=0 OR t.creator=?) AND e.state IN ('queued','generating')",
+        [$id,$track,$user['id']])->rowCount() === 0) {
         fail(409, 'This export is no longer queued or generating.');
     }
     return ['id'=>$id];
@@ -181,10 +184,10 @@ function listVideos(array $user): array
             CAST(e.artwork_key AS BINARY) <=> CAST(t.artwork_key AS BINARY) AS current_artwork,
             TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), TIMESTAMPADD(DAY, s.retention_days, e.completed_at)) AS remaining
         FROM video_exports e JOIN tracks t ON t.id=e.track_id JOIN versions v ON v.id=e.version_id
-        CROSS JOIN video_settings s WHERE s.id=1 AND t.id=? AND t.deleted=0 AND v.deleted=0
+        CROSS JOIN video_settings s WHERE s.id=1 AND t.id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=?) AND v.deleted=0
         AND (v.id=t.master_id OR v.id=?) AND (e.state IN ('queued','generating')
         OR (e.state='failed' AND e.created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY)
-        OR (e.state='completed' AND " . videoAvailability() . ')) ORDER BY e.id DESC', [$track,$version]);
+        OR (e.state='completed' AND " . videoAvailability() . ')) ORDER BY e.id DESC', [$track,$user['id'],$version]);
     $jobs = [];
     $master = null;
     foreach ($rows as $row) {
@@ -203,7 +206,7 @@ function downloadVideo(array $user): void
     requirePermission($user, 'download');
     $row = sql("SELECT e.file_key,e.preset,v.name FROM video_exports e JOIN tracks t ON t.id=e.track_id
         JOIN versions v ON v.id=e.version_id CROSS JOIN video_settings s WHERE s.id=1 AND e.id=?
-        AND t.deleted=0 AND v.deleted=0 AND e.state='completed' AND " . videoAvailability(), [identifier('id', $_GET)])->fetch();
+        AND t.deleted=0 AND (t.disabled=0 OR t.creator=?) AND v.deleted=0 AND e.state='completed' AND " . videoAvailability(), [identifier('id', $_GET),$user['id']])->fetch();
     if (!$row || !($file = @fopen(videoPath($row['file_key']), 'rb'))) {
         fail(404, 'This video is unavailable or has expired.');
     }

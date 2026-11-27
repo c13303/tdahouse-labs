@@ -78,7 +78,7 @@ function mutate(string $action, array $user): array
         'add_tag', 'remove_tag' => 'tag',
         'rate', 'unrate', 'post_message', 'edit_message', 'delete_message' => 'review',
         'create_track', 'create_with_audio', 'upload', 'set_artwork', 'remove_artwork', 'edit_track',
-        'edit_version', 'master', 'delete_version', 'delete_track' => 'manage',
+        'edit_version', 'master', 'delete_version', 'delete_track', 'set_track_disabled' => 'manage',
         default => fail(404, 'Unknown action.'),
     });
     $actor = (int) $user['id'];
@@ -117,7 +117,7 @@ function mutate(string $action, array $user): array
             $id = identifier('track');
             // Serialize all edits to the same track, including concurrent first uploads.
             $track = sql('SELECT * FROM tracks WHERE id=? AND deleted=0 FOR UPDATE', [$id])->fetch();
-            if (!$track) {
+            if (!$track || ($track['disabled'] && (int) $track['creator'] !== $actor)) {
                 fail(404, 'Track not found.');
             }
             if ($action === 'upload') {
@@ -176,6 +176,20 @@ function editTrack(string $action, array $user, array $track): array
     $admin = $user['role'] === 'admin';
     $master = $track['master_id'] === null ? null : (int) $track['master_id'];
     switch ($action) {
+        case 'set_track_disabled':
+            if ($actor !== (int) $track['creator']) {
+                fail(403, 'Only the track author may change its visibility.');
+            }
+            $disabled = input('disabled', 1);
+            if (!in_array($disabled, ['0', '1'], true)) {
+                fail(422, 'Choose whether to disable the track.');
+            }
+            $disabled = (int) $disabled;
+            if ($disabled !== (int) $track['disabled']) {
+                sql('UPDATE tracks SET disabled=? WHERE id=?', [$disabled,$id]);
+                change($actor,$id,$disabled ? 'track_disabled' : 'track_enabled',null,[]);
+            }
+            break;
         case 'edit_track':
             $title = required('title', 160);
             $description = array_key_exists('description', $_POST) ? input('description', 10000) : $track['description'];

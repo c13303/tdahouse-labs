@@ -10,6 +10,11 @@ export const h = (tag, props = {}, ...children) => {
 
 export const button = (label, onclick, className) => h('button', { type: 'button', onclick, class: className }, label);
 export const link = (label, href) => h('a', { href }, label);
+export function disabledTracksFilter(checked) {
+    return h('label', { class: 'check' }, text('disabled', '1', {
+        type: 'checkbox', checked, onchange: event => event.currentTarget.form.requestSubmit(),
+    }), 'Disabled trax');
+}
 export function libraryTagHref(query, tag) {
     const params = new URLSearchParams(query);
     params.delete('page');

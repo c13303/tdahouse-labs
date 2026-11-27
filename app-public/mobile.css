@@ -40,7 +40,7 @@ main summary { align-content: center; cursor: pointer; font: 700 1.25rem/1 var(-
 .mobile-filter-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem .55rem; }
 .mobile-filter-fields .field { min-width: 0; gap: .12rem; }
 .mobile-filter-fields .field > span { font: 700 1.04rem/1 var(--display); text-transform: uppercase; }
-.mobile-filter-actions { display: flex; gap: .65rem; align-items: center; }
+.mobile-filter-actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; }
 .mobile-filter-actions :is(a, button), .mobile-detail .primary {
     font: 700 1.3rem/1 var(--display);
     text-transform: uppercase;

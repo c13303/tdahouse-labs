@@ -227,6 +227,8 @@ td a { font-weight: 500; }
 .catalog-title > strong { font: 900 1.55rem/1.15 var(--display); }
 .catalog td .badge { margin: .1rem .25rem .1rem 0; }
 .catalog tr:is([data-playing], [data-expanded]) { background: var(--lime); }
+.catalog tr[data-disabled-track], article.mobile-entry[data-disabled-track] { background: #ffe0df; color: #861e23; }
+.disabled-track-status { color: #861e23; }
 .catalog-play .play { min-width: 2.44rem; }
 #player { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 #player .playing strong { font: 700 1.35rem/1.05 var(--display); }

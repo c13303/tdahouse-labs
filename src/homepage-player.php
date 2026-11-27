@@ -29,7 +29,7 @@ function homepageEligibleTracks(?int $track = null, ?int $master = null): PDOSta
     $target = $track === null ? '' : 'AND t.id=? AND v.id=?';
     return sql("SELECT t.id,t.title,t.artwork_key,v.id AS master_id,v.file_key
         FROM homepage_player_settings s
-        JOIN tracks t ON t.deleted=0
+        JOIN tracks t ON t.deleted=0 AND t.disabled=0
         JOIN versions v ON v.id=t.master_id AND v.track_id=t.id AND v.deleted=0
         JOIN ($ratings) r ON r.version_id=v.id AND r.average>=s.minimum_rating
         WHERE s.id=1 AND s.enabled=1 $target

@@ -1,6 +1,6 @@
 # TDAHouse Labs
 
-Work only within this repository. Stage web changes in app-public and publish authorized changes to public. The administrator approved the existing shared Apache/mod_php runtime. Preserve the targeted www-data ACLs and keep credentials and runtime storage outside the web root. Do not use sudo, change server services or configuration, access other sites or databases, or run destructive database resets. Keep secrets and runtime data untracked. Use PHP 8.3, native browser APIs and versioned MySQL migrations.
+Work only within this repository. Stage web changes in app-public. By default, once web changes are validated, publish them to public and verify the live deployment unless the user asks to hold the release. Commit validated changes to Git. The administrator approved the existing shared Apache/mod_php runtime. Preserve the targeted www-data ACLs and keep credentials and runtime storage outside the web root. Do not use sudo, change server services or configuration, access other sites or databases, or run destructive database resets. Keep secrets and runtime data untracked. Use PHP 8.3, native browser APIs and versioned MySQL migrations.
 
 ## Test accounts and authors
 

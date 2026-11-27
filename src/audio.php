@@ -149,10 +149,10 @@ function audioPath(string $key): string
     return audioDirectory() . '/' . $key . '.mp3';
 }
 
-function streamAudio(int $id, bool $download): void
+function streamAudio(int $id, bool $download, int $user): void
 {
     $row = sql('SELECT v.file_key,v.name FROM versions v JOIN tracks t ON t.id=v.track_id
-        WHERE v.id=? AND v.deleted=0 AND t.deleted=0', [$id])->fetch();
+        WHERE v.id=? AND v.deleted=0 AND t.deleted=0 AND (t.disabled=0 OR t.creator=?)', [$id,$user])->fetch();
     session_write_close();
     if (!$row) {
         fail(404, 'Audio not found.');

@@ -7,6 +7,7 @@ const actionLabels = {
     message_posted: 'Posted discussion message', message_edited: 'Edited discussion message', message_deleted: 'Deleted discussion message',
     artwork_updated: 'Updated artwork', artwork_removed: 'Removed artwork',
     tag_added: 'Assigned tag', tag_removed: 'Removed tag', version_deleted: 'Deleted version', track_deleted: 'Deleted track',
+    track_disabled: 'Disabled track', track_enabled: 'Enabled track',
 };
 
 function detailValue(value) {

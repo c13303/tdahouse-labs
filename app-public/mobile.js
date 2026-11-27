@@ -1,4 +1,4 @@
-import { h, button, link, field, select, text, badge, rating, tagInput, hiddenFields, libraryTagHref } from './ui.js';
+import { h, button, link, field, select, text, badge, rating, tagInput, hiddenFields, libraryTagHref, disabledTracksFilter } from './ui.js';
 import { discussionView } from './discussion.js';
 import { timecode } from './player.js';
 
@@ -289,7 +289,7 @@ export function mobileApp({ request, artworkUrl, audio, current, play, notice, r
             field('Min. rating', select('rating', [['', 'Any rating'], ...[1, 2, 3, 4, 5].map(n => [n, n + ' / 5'])], value('rating'))),
             field('Sort', select('sort', [['', 'Latest activity'], ['oldest', 'Oldest activity'], ['title', 'Track title'],
                 ['author', 'Author'], ['rating', 'Rating'], ['tags', 'Tags']], value('sort')))),
-        h('div', { class: 'mobile-filter-actions' }, h('button', { class: 'primary' }, 'Apply'), link('Clear', '#library')));
+        h('div', { class: 'mobile-filter-actions' }, data.has_disabled && disabledTracksFilter(value('disabled') === '1'), h('button', { class: 'primary' }, 'Apply'), link('Clear', '#library')));
         const rows = data.rows.map(row => {
             const go = '#listen/' + row.track_id;
             const detail = h('a', { class: 'mobile-entry-link', href: go, onclick: event => {
@@ -297,10 +297,10 @@ export function mobileApp({ request, artworkUrl, audio, current, play, notice, r
                 event.preventDefault();
                 open(go);
             } }, h('strong', {}, row.title));
-            const playButton = button('▶', () => start(row, page), 'mobile-row-play');
-            return h('article', { class: 'mobile-entry', 'data-version': row.version_id, 'data-title': row.title },
+            const playButton = row.version_id && button('▶', () => start(row, page), 'mobile-row-play');
+            return h('article', { class: 'mobile-entry', 'data-disabled-track': !!row.disabled, 'data-version': row.version_id, 'data-title': row.title },
                 h('div', { class: 'mobile-tile' }, artwork(row.track_id, row.artwork, artworkUrl, 'mobile-art'), playButton),
-                h('div', { class: 'mobile-entry-info' }, detail,
+                h('div', { class: 'mobile-entry-info' }, detail, row.disabled && badge('Disabled', 'disabled-track-status'),
                     h('p', {}, row.username, row.name && ' · ' + row.name),
                     tagLinks(row.tags, query),
                     h('div', { class: 'mobile-entry-stats' }, rating(row.average, row.votes),
