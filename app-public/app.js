@@ -336,7 +336,7 @@ async function library(query, openTrack) {
         };
         updateCount(row);
         const rowTags = h('td', {}, row.tags.map(tagLink));
-        const entry = h('tr', { class: 'catalog-entry', 'data-version': row.version_id, 'data-title': row.title },
+        const entry = h('tr', { class: 'catalog-entry', 'data-track': id, 'data-version': row.version_id, 'data-title': row.title },
             controls,
             h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), status)),
             author, rowTags, activityCell, score,
@@ -480,6 +480,14 @@ function syncCatalog() {
     }
 }
 for (const event of ['play', 'pause', 'ended', 'emptied']) audio.addEventListener(event, syncCatalog);
+audio.addEventListener('ended', () => {
+    if (!$('autoplay').checked || !playing) return;
+    const rows = [...view.querySelectorAll('.catalog-entry[data-track]')];
+    const index = rows.findIndex(row => row.dataset.track === playing.track);
+    if (index === -1) return;
+    const next = rows.slice(index + 1).find(row => row.dataset.version);
+    next?.querySelector('[data-row-play]').click();
+});
 const context = () => ({
     user: session.user, maxBytes: session.max_bytes, artworkMaxBytes: session.artwork_max_bytes, form, request, libraryHash,
     artworkUrl, artworkChanged: (track, artwork) => {

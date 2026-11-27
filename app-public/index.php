@@ -53,7 +53,10 @@ header('Cache-Control: no-store');
 <footer id="player" hidden>
     <div class="playing"><strong id="playing-title"></strong><span id="playing-version"></span></div>
     <audio id="audio" preload="metadata"></audio>
-    <div id="footer-transport"></div>
+    <div class="footer-controls">
+        <div id="footer-transport"></div>
+        <label class="autoplay"><input id="autoplay" type="checkbox"> Lecture automatique</label>
+    </div>
     <div id="vinyl" aria-hidden="true"><div class="record"><img alt="" hidden></div></div>
 </footer>
 </body>

@@ -233,6 +233,16 @@ td a { font-weight: 500; }
 #player #playing-version { color: #e1ded7; font-size: .82rem; }
 #player .play { color: var(--ink); background: var(--lime); border-color: var(--lime); min-width: 4.7rem; }
 #player .transport input { accent-color: var(--lime); }
+#player .autoplay {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    width: fit-content;
+    margin-top: .15rem;
+    font-size: .8rem;
+    cursor: pointer;
+}
+#player .autoplay input { margin: 0; accent-color: var(--lime); }
 #player .transport > a { border: 1px solid var(--paper); text-decoration: none; padding: .33rem .55rem; }
 #player :focus-visible { outline-color: var(--lime); }
 @media (max-width: 1050px) {
