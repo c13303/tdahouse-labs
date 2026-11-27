@@ -165,8 +165,8 @@ td a { font-weight: 500; }
 .login { width: min(28rem, 100%); margin: 9vh auto 0; padding: 1.2rem; }
 .login h1 { margin-bottom: .9rem; }
 #notice { position: fixed; z-index: 2; top: 94px; right: 24px; padding: .45rem .75rem; border: 1px solid var(--ink); background: var(--lime); }
-#player { position: fixed; z-index: 1; inset: auto 0 0; display: grid; gap: .75rem; align-items: center; background: var(--paper); border-top: 2px solid var(--rule); padding: .22rem 24px; }
-.playing { display: grid; min-width: 0; gap: .12rem; }
+#player { position: fixed; z-index: 1; inset: auto 0 0; display: grid; gap: .75rem; align-items: center; background: var(--paper); border-top: 2px solid var(--rule); padding: .65rem 24px; }
+.playing { display: grid; min-width: 0; gap: .25rem; }
 .playing > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #playing-version { color: var(--mute); }
 #player .transport { grid-template-columns: auto auto minmax(1rem, 1fr) auto auto auto; }
@@ -232,12 +232,12 @@ td a { font-weight: 500; }
 #player .playing strong { font: 700 1.35rem/1.05 var(--display); }
 #player #playing-version { color: #e1ded7; font-size: .82rem; }
 #player .play { color: var(--ink); background: var(--lime); border-color: var(--lime); min-width: 4.7rem; }
-#player .transport input { accent-color: var(--lime); }
-#player .playback-options { display: flex; align-items: center; gap: .35rem; margin-top: .15rem; }
+#player .transport input { margin: 0; accent-color: var(--lime); }
+#player .playback-options { display: flex; align-items: center; gap: .5rem; margin-top: .45rem; }
 #player .playback-options button {
     border-color: var(--paper);
-    padding: .05rem .4rem;
-    min-width: 2rem;
+    padding: .2rem .5rem;
+    min-width: 2.3rem;
     font-size: .85rem;
 }
 #player .playback-options button:hover:not(:disabled) { color: var(--ink); background: var(--lime); }
@@ -482,8 +482,8 @@ body:has(#player:not([hidden])) main { padding-bottom: calc(var(--record-size) +
     .track-artwork .artwork-picker { align-items: start; }
 }
 @media (max-width: 700px) {
-    body { --player-clearance: 76px; }
-    #player { grid-template-columns: minmax(0, 1fr); gap: .18rem; }
+    body { --player-clearance: 110px; }
+    #player { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
     #player .playing { grid-template-columns: minmax(0, auto) minmax(0, 30%); justify-content: start; align-items: baseline; gap: .5rem; }
     #vinyl { position: absolute; right: 12px; bottom: calc(100% + 4px); }
     #player .transport { gap: .35rem; }
