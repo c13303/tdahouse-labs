@@ -1,0 +1,80 @@
+<?php
+declare(strict_types=1);
+
+ini_set('display_errors', '0');
+require __DIR__ . '/../src/bootstrap.php';
+require ROOT . '/src/write.php';
+require ROOT . '/src/read.php';
+require ROOT . '/src/audio.php';
+require ROOT . '/src/auth.php';
+
+header('Cache-Control: no-store, private');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: no-referrer');
+
+function jsonResponse(array $data, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+}
+
+try {
+    startSession();
+    $method = $_SERVER['REQUEST_METHOD'];
+    $action = input('action', 40, true, $_GET);
+    if ($method === 'POST') {
+        verifyCsrf();
+        if ($action === 'login') {
+            jsonResponse(login());
+            return;
+        }
+    }
+    $user = currentUser();
+    if ($method === 'GET' && $action === 'session') {
+        jsonResponse(['user'=>$user, 'csrf'=>$_SESSION['csrf'], 'max_bytes'=>config()['max_bytes']]);
+        return;
+    }
+    if (!$user) {
+        fail(401, 'Sign in to continue.');
+    }
+    if ($method === 'POST') {
+        if ($action === 'logout') {
+            $_SESSION = [];
+            session_destroy();
+            $cookie = session_get_cookie_params();
+            setcookie(session_name(), '', ['expires'=>1,'path'=>$cookie['path'],'secure'=>$cookie['secure'],'httponly'=>true,'samesite'=>'Lax']);
+            jsonResponse([]);
+            return;
+        }
+        session_write_close();
+        if ($action === 'upload' && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            fail(413, 'The upload exceeds the PHP request limit.');
+        }
+        jsonResponse(mutate($action, $user));
+        return;
+    }
+    if ($action === 'audio' && in_array($method, ['GET','HEAD'], true)) {
+        streamAudio(identifier('version', $_GET), ($_GET['download'] ?? '') === '1');
+        return;
+    }
+    session_write_close();
+    if ($method !== 'GET') {
+        fail(405, 'Method not allowed.');
+    }
+    jsonResponse(match ($action) {
+        'library' => library(),
+        'track' => trackDetail(identifier('track', $_GET)),
+        'activity' => activity(identifier('track', $_GET, true)),
+        'tags' => ['rows'=>sql('SELECT name FROM tags WHERE LOCATE(?,name)>0 OR ?=\'\' ORDER BY name LIMIT 25',
+            [$q=input('q',64,true,$_GET),$q])->fetchAll(PDO::FETCH_COLUMN)],
+        'authors' => ['rows'=>sql('SELECT username FROM users ORDER BY username')->fetchAll(PDO::FETCH_COLUMN)],
+        default => fail(404, 'Unknown action.'),
+    });
+} catch (HttpError $error) {
+    jsonResponse(['error'=>$error->getMessage()], $error->getCode());
+} catch (Throwable $error) {
+    error_log('TDAHouse request failed: ' . $error::class . ' at ' . basename($error->getFile()) . ':' . $error->getLine());
+    jsonResponse(['error'=>'The server could not complete the request.'], 500);
+}

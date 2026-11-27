@@ -1,0 +1,239 @@
+<?php
+declare(strict_types=1);
+
+function input(string $key, int $max, bool $trim = true, ?array $source = null): string
+{
+    $value = ($source ?? $_POST)[$key] ?? '';
+    if (!is_string($value) || !mb_check_encoding($value) || str_contains($value, "\0")) {
+        fail(422, "Invalid $key.");
+    }
+    $value = $trim ? trim($value) : $value;
+    if (mb_strlen($value) > $max) {
+        fail(422, "$key exceeds $max characters.");
+    }
+    return $value;
+}
+
+function identifier(string $key, ?array $source = null, bool $optional = false): ?int
+{
+    $value = input($key, 20, true, $source);
+    if ($optional && $value === '') {
+        return null;
+    }
+    $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($id === false) {
+        fail(422, "Invalid $key.");
+    }
+    return $id;
+}
+
+function required(string $key, int $max): string
+{
+    $value = input($key, $max);
+    if ($value === '') {
+        fail(422, "Enter a $key.");
+    }
+    return $value;
+}
+
+function change(int $actor, int $track, string $action, ?int $version, array $details): void
+{
+    sql('INSERT INTO activity_log(actor,track_id,action,version_id,details) VALUES (?,?,?,?,?)',
+        [$actor,$track,$action,$version,json_encode((object) $details, JSON_THROW_ON_ERROR)]);
+    sql('UPDATE tracks SET updated_at=CURRENT_TIMESTAMP WHERE id=?', [$track]);
+}
+
+function setMaster(int $actor, int $track, ?int $old, ?int $new): void
+{
+    if ($old !== $new) {
+        sql('UPDATE tracks SET master_id=? WHERE id=?', [$new,$track]);
+        change($actor,$track,'master_changed',$new,['from'=>$old,'to'=>$new]);
+    }
+}
+
+function versionFor(int $track, int $version): array
+{
+    $row = sql('SELECT * FROM versions WHERE track_id=? AND id=? AND deleted=0', [$track,$version])->fetch();
+    if (!$row) {
+        fail(404, 'Playable version not found in this track.');
+    }
+    return $row;
+}
+
+function confirmDeletion(): void
+{
+    if (input('confirm', 1) !== '1') {
+        fail(422, 'Confirm deletion first.');
+    }
+}
+
+function mutate(string $action, array $user): array
+{
+    $actor = (int) $user['id'];
+    $key = null;
+    $remove = [];
+    $committing = false;
+    try {
+        if ($action === 'upload') {
+            $key = storeUpload();
+        }
+        db()->beginTransaction();
+        if ($action === 'create_track') {
+            $title = required('title', 160);
+            sql('INSERT INTO tracks(title,description,creator) VALUES (?,?,?)', [$title,input('description', 10000),$actor]);
+            $id = (int) db()->lastInsertId();
+            change($actor,$id,'track_created',null,['title'=>$title]);
+        } else {
+            $id = identifier('track');
+            // Serialize all edits to the same track, including concurrent first uploads.
+            $track = sql('SELECT * FROM tracks WHERE id=? AND deleted=0 FOR UPDATE', [$id])->fetch();
+            if (!$track) {
+                fail(404, 'Track not found.');
+            }
+            $remove = editTrack($action, $user, $track, $key);
+        }
+        $committing = true;
+        db()->commit();
+    } catch (Throwable $error) {
+        if (db()->inTransaction()) {
+            db()->rollBack();
+            $committing = false;
+        }
+        if ($key !== null && !$committing) {
+            @unlink(audioPath($key));
+        }
+        throw $error;
+    }
+    foreach ($remove as $fileKey) {
+        $path = audioPath($fileKey);
+        if (is_file($path) && !@unlink($path)) {
+            error_log('Could not remove deleted TDAHouse audio.');
+        }
+    }
+    return ['track' => $id];
+}
+
+function editTrack(string $action, array $user, array $track, ?string $key): array
+{
+    $id = (int) $track['id'];
+    $actor = (int) $user['id'];
+    $admin = $user['role'] === 'admin';
+    $master = $track['master_id'] === null ? null : (int) $track['master_id'];
+    switch ($action) {
+        case 'edit_track':
+            $title = required('title', 160);
+            $description = input('description', 10000);
+            sql('UPDATE tracks SET title=?,description=? WHERE id=?', [$title,$description,$id]);
+            change($actor,$id,'track_edited',null,['title'=>[$track['title'],$title], 'description'=>[$track['description'],$description]]);
+            break;
+        case 'upload':
+            $parent = identifier('parent', null, true);
+            if ($parent !== null) {
+                versionFor($id, $parent);
+            } elseif ($master !== null) {
+                fail(422, 'Select the parent version.');
+            }
+            $fork = $parent !== null && sql('SELECT 1 FROM versions WHERE parent_id=? LIMIT 1', [$parent])->fetchColumn();
+            $name = required('name', 160);
+            sql('INSERT INTO versions(track_id,parent_id,author,name,description,file_key) VALUES (?,?,?,?,?,?)',
+                [$id,$parent,$actor,$name,input('description', 10000),$key]);
+            $version = (int) db()->lastInsertId();
+            change($actor,$id,'version_uploaded',$version,['name'=>$name,'parent'=>$parent]);
+            if ($fork) {
+                change($actor,$id,'fork_created',$version,['parent'=>$parent]);
+            }
+            if ($master === null) {
+                setMaster($actor,$id,null,$version);
+            }
+            break;
+        case 'edit_version':
+        case 'master':
+        case 'rate':
+        case 'unrate':
+        case 'delete_version':
+            $version = identifier('version');
+            $row = versionFor($id, $version);
+            if ($action === 'master') {
+                setMaster($actor,$id,$master,$version);
+            } elseif ($action === 'edit_version') {
+                $name = required('name', 160);
+                $description = input('description', 10000);
+                sql('UPDATE versions SET name=?,description=? WHERE id=?', [$name,$description,$version]);
+                change($actor,$id,'version_edited',$version,['name'=>[$row['name'],$name], 'description'=>[$row['description'],$description]]);
+            } elseif ($action === 'delete_version') {
+                confirmDeletion();
+                if (!$admin && $actor !== (int) $row['author']) {
+                    fail(403, 'Only the author or an administrator may delete this version.');
+                }
+                if ($master === $version) {
+                    $replacement = null;
+                    if (sql('SELECT 1 FROM versions WHERE track_id=? AND deleted=0 AND id<>? LIMIT 1', [$id,$version])->fetchColumn()) {
+                        $replacement = identifier('replacement', null, true);
+                        if ($replacement === null || $replacement === $version) {
+                            fail(422, 'Choose a replacement master.');
+                        }
+                        versionFor($id, $replacement);
+                    }
+                    setMaster($actor,$id,$master,$replacement);
+                }
+                sql('UPDATE versions SET deleted=1 WHERE id=?', [$version]);
+                change($actor,$id,'version_deleted',$version,['name'=>$row['name']]);
+                return [$row['file_key']];
+            } else {
+                rateVersion($action,$actor,$id,$version);
+            }
+            break;
+        case 'add_tag':
+            $name = required('tag', 64);
+            if (str_contains($name, ',')) {
+                fail(422, 'Tag names cannot contain commas.');
+            }
+            sql('INSERT INTO tags(name) VALUES (?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)', [$name]);
+            $tag = (int) db()->lastInsertId();
+            if (sql('INSERT IGNORE INTO track_tags VALUES (?,?)', [$id,$tag])->rowCount()) {
+                change($actor,$id,'tag_added',null,['tag'=>sql('SELECT name FROM tags WHERE id=?', [$tag])->fetchColumn()]);
+            }
+            break;
+        case 'remove_tag':
+            $tag = identifier('tag_id');
+            if (sql('DELETE FROM track_tags WHERE track_id=? AND tag_id=?', [$id,$tag])->rowCount()) {
+                change($actor,$id,'tag_removed',null,['tag'=>sql('SELECT name FROM tags WHERE id=?', [$tag])->fetchColumn()]);
+            }
+            break;
+        case 'delete_track':
+            confirmDeletion();
+            if (!$admin && ($actor !== (int) $track['creator'] ||
+                sql('SELECT 1 FROM activity_log WHERE track_id=? AND actor<>? LIMIT 1', [$id,$actor])->fetchColumn())) {
+                fail(403, 'Only an administrator may delete this track.');
+            }
+            $keys = sql('SELECT file_key FROM versions WHERE track_id=? AND deleted=0', [$id])->fetchAll(PDO::FETCH_COLUMN);
+            sql('UPDATE tracks SET deleted=1,master_id=NULL WHERE id=?', [$id]);
+            sql('UPDATE versions SET deleted=1 WHERE track_id=?', [$id]);
+            change($actor,$id,'track_deleted',null,['title'=>$track['title']]);
+            return $keys;
+        default:
+            fail(404, 'Unknown action.');
+    }
+    return [];
+}
+
+function rateVersion(string $action, int $actor, int $track, int $version): void
+{
+    $old = sql('SELECT score,comment FROM ratings WHERE version_id=? AND user_id=?', [$version,$actor])->fetch();
+    if ($action === 'unrate') {
+        confirmDeletion();
+        if ($old) {
+            sql('DELETE FROM ratings WHERE version_id=? AND user_id=?', [$version,$actor]);
+            change($actor,$track,'rating_deleted',$version,['old'=>$old]);
+        }
+        return;
+    }
+    $score = input('score', 1);
+    if (!in_array($score, ['1','2','3','4','5'], true)) {
+        fail(422, 'Choose a rating from 1 to 5.');
+    }
+    $comment = input('comment', 4000);
+    sql('INSERT INTO ratings VALUES (?,?,?,?) AS incoming ON DUPLICATE KEY UPDATE score=incoming.score,comment=incoming.comment',
+        [$version,$actor,$score,$comment]);
+    change($actor,$track,$old ? 'rating_edited' : 'rating_added',$version,['old'=>$old ?: null,'score'=>(int)$score,'comment'=>$comment]);
+}
