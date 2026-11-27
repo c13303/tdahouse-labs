@@ -293,33 +293,81 @@ td a { font-weight: 500; }
     text-transform: uppercase;
 }
 .catalog .discussion-row > td { padding: 0; }
-.master-discussion { padding: .85rem clamp(.8rem, 1.6vw, 1.8rem) 1.2rem; }
-.discussion-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1.5rem; margin-bottom: .85rem; }
-.discussion-heading h2 { font: italic 900 clamp(1.9rem, 2.6vw, 3rem)/1 var(--display); text-transform: uppercase; }
-.discussion-heading .manage-versions { margin-left: auto; }
-.master-caption { padding-left: 1rem; border-left: 1px solid var(--rule); }
-.master-caption strong, .your-rating h3 { font: 700 1.45rem/1.15 var(--display); }
-.master-caption p { color: var(--mute); font-style: italic; font-size: .9rem; }
-.discussion-grid { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr); gap: 1.35rem; }
-.reviews { display: grid; align-content: start; gap: .65rem; }
-.review {
+.master-discussion { padding: .55rem clamp(.7rem, 1.25vw, 1.5rem) .9rem; }
+.discussion-toolbar { display: flex; justify-content: flex-end; margin-bottom: .4rem; }
+.discussion-grid {
+    --discussion-height: clamp(300px, 44vh, 398px);
     display: grid;
-    grid-template-columns: minmax(8rem, 1fr) auto minmax(0, 2.5fr);
+    grid-template-columns: minmax(0, 56fr) minmax(0, 23fr) minmax(0, 21fr);
     gap: .85rem;
-    align-items: center;
-    padding: .65rem .85rem;
-    border: 1px solid var(--rule);
-    border-radius: 3px;
+    align-items: start;
 }
-.review-author { display: grid; }
-.review-author strong { font: 700 1.4rem/1.1 var(--display); }
-.review-author time { font-size: .85rem; }
-.review-stars { font: 1.5rem/1.2 system-ui, sans-serif; white-space: nowrap; }
-.review > .review-stars { padding-inline: .8rem; border-inline: 1px solid var(--rule); }
-.review p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.thread-column, .master-ratings {
+    min-width: 0;
+    height: var(--discussion-height);
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+}
+.master-ratings, .your-rating { border-left: 1px solid var(--rule); padding-left: .85rem; }
+.discussion-grid .strip { align-self: start; }
+.thread-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.thread-history, .reviews { min-height: 0; overflow: auto; }
+.thread-history { position: relative; flex: 1; overflow-anchor: none; border-block: 1px solid var(--rule); }
+.thread-history > :is(button, p) { margin: .35rem .5rem; }
+.thread-message { padding: .35rem .55rem; border-top: 1px solid #0003; }
+.thread-message:first-child { border-top: 0; }
+.thread-message header { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .5rem; }
+.thread-message header strong, .review-author strong { font: 700 1.25rem/1.05 var(--display); overflow-wrap: anywhere; }
+.thread-text, .review p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.thread-quote, .thread-reply {
+    margin: .2rem 0;
+    border-left: 2px solid var(--rule);
+    padding-left: .45rem;
+    color: var(--mute);
+    font-size: .86rem;
+    overflow-wrap: anywhere;
+}
+.thread-reply { display: flex; justify-content: space-between; align-items: start; gap: .4rem; grid-column: 1 / -1; }
+.thread-reply button { flex: none; }
+.thread-actions { display: flex; flex-wrap: wrap; gap: .2rem .7rem; margin-top: .15rem; }
+.thread-link, .thread-actions form > button { border: 0; padding: .05rem .1rem; font-size: .86rem; text-decoration: underline; }
+.thread-actions form > button.primary { background: transparent; }
+.thread-composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem; align-items: end; }
+.thread-composer textarea { min-height: 3.15rem; max-height: 7rem; height: 3.4rem; }
+.thread-composer > button { font: 700 1.2rem/1 var(--display); text-transform: uppercase; }
+.thread-composer > .error { grid-column: 1 / -1; }
+.thread-status { font-size: .85rem; }
+.thread-status:empty { display: none; }
+.master-caption { font-size: .9rem; }
+.rating-distribution { display: grid; gap: .1rem; font-size: .82rem; }
+.rating-distribution > div { display: grid; grid-template-columns: 2.1rem minmax(0, 1fr) 2.5ch; align-items: center; gap: .25rem; }
+.rating-distribution meter { width: 100%; height: .58rem; accent-color: var(--ink); }
+.rating-distribution meter::-webkit-meter-optimum-value { background: var(--ink); }
+.review { padding: .35rem .3rem .4rem 0; border-top: 1px solid var(--rule); }
+.review-author { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .4rem; }
+.review-author time, .review p { font-size: .86rem; }
+.review-stars { font: 1.2rem/1.25 system-ui, sans-serif; white-space: nowrap; }
 .discussion-message { padding: .75rem 1rem; }
-.your-rating { padding-left: 1.35rem; border-left: 1px solid var(--rule); }
-.your-rating h3 { margin: 0 0 .25rem; text-transform: uppercase; }
+.your-rating { display: grid; justify-items: start; gap: .4rem; }
+.your-rating .review-form { width: 100%; }
+.catalog-tag { text-decoration: none; }
+.catalog-tag:hover, .catalog-tag:focus-visible { background: var(--lime); }
+.catalog-discussion { white-space: nowrap; }
+.discussion-count { display: inline-flex; align-items: center; gap: .45rem; padding: .16rem .42rem; }
+.bubble { position: relative; width: .95rem; height: .65rem; border: 1px solid; border-radius: 2px; }
+.bubble::after {
+    content: '';
+    position: absolute;
+    left: .16rem;
+    bottom: -.19rem;
+    border-width: 0 0 1px 1px;
+    border-style: solid;
+    width: .25rem;
+    height: .25rem;
+    transform: skewY(-35deg);
+    background: var(--paper);
+}
 .star-input { display: flex; padding: 0; margin: 0; border: 0; }
 .star-input label { cursor: pointer; }
 .star-input span { display: block; padding-inline: .12rem; font: 1.85rem/1.2 system-ui, sans-serif; }
@@ -341,9 +389,7 @@ td a { font-weight: 500; }
 #player .volume input { width: clamp(3.2rem, 6vw, 9rem); }
 @media (max-width: 850px) {
     .discussion-grid { grid-template-columns: minmax(0, 1fr); }
-    .your-rating { padding-left: 0; border-left: 0; }
-    .review { grid-template-columns: minmax(0, 1fr) auto; }
-    .review p { grid-column: 1 / -1; }
+    .master-ratings, .your-rating { padding-left: 0; border-left: 0; }
 }
 
 .track-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .85rem; }

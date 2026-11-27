@@ -34,7 +34,10 @@ function library(int $user): array
         }
     }
     $tagFilter = input('tags', 512, true, $_GET);
-    foreach (array_unique(array_filter(array_map('trim', explode(',', $tagFilter)))) as $tag) {
+    foreach (array_unique(array_map('trim', explode(',', $tagFilter))) as $tag) {
+        if ($tag === '') {
+            continue;
+        }
         $where[] = 'EXISTS (SELECT 1 FROM track_tags ft JOIN tags f ON f.id=ft.tag_id WHERE ft.track_id=t.id AND f.name=?)';
         $params[] = $tag;
     }
@@ -73,8 +76,11 @@ function library(int $user): array
         WHERE " . implode(' AND ', $where) . " ORDER BY $order,t.id DESC,v.id DESC LIMIT 51 OFFSET $offset", $params)->fetchAll();
     $more = count($rows) > 50;
     $rows = array_slice($rows, 0, 50);
-    $tags = trackTags(array_unique(array_column($rows, 'track_id')));
+    $ids = array_unique(array_column($rows, 'track_id'));
+    $tags = trackTags($ids);
+    $counts = $tracks ? messageCounts($ids) : [];
     foreach ($rows as &$row) {
+        $row['message_count'] = $counts[$row['track_id']] ?? 0;
         $row['tags'] = $tags[$row['track_id']] ?? [];
     }
     $totals = sql('SELECT

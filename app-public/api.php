@@ -5,6 +5,7 @@ ini_set('display_errors', '0');
 require __DIR__ . '/../src/bootstrap.php';
 require ROOT . '/src/write.php';
 require ROOT . '/src/read.php';
+require ROOT . '/src/messages.php';
 require ROOT . '/src/audio.php';
 require ROOT . '/src/artwork.php';
 require ROOT . '/src/auth.php';
@@ -70,6 +71,7 @@ try {
     }
     jsonResponse(match ($action) {
         'library' => library((int) $user['id']),
+        'track_messages' => trackMessages(identifier('track', $_GET), identifier('before_message', $_GET, true)),
         'master_discussion' => masterDiscussion(identifier('track', $_GET), (int) $user['id']),
         'track' => trackDetail(identifier('track', $_GET)),
         'activity' => activity(identifier('track', $_GET, true)),

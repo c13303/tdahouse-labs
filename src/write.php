@@ -74,6 +74,7 @@ function mutate(string $action, array $user): array
     $artwork = $obsoleteArtwork = null;
     $remove = [];
     $version = null;
+    $result = [];
     $committing = false;
     $transaction = null;
     try {
@@ -110,6 +111,8 @@ function mutate(string $action, array $user): array
             if ($action === 'upload') {
                 $version = uploadVersion($actor, $id, $track['master_id'], $key, identifier('parent', null, true),
                     input('description', 10000));
+            } elseif (in_array($action, ['post_message', 'edit_message', 'delete_message'], true)) {
+                $result = changeMessage($action, $track, $user);
             } elseif (in_array($action, ['set_artwork', 'remove_artwork'], true)) {
                 $obsoleteArtwork = $track['artwork_key'];
                 if ($obsoleteArtwork !== $artwork) {
@@ -147,7 +150,7 @@ function mutate(string $action, array $user): array
             error_log('Could not remove deleted TDAHouse audio.');
         }
     }
-    return ['track' => $id, 'version' => $version];
+    return ['track' => $id, 'version' => $version] + $result;
 }
 
 function editTrack(string $action, array $user, array $track): array
