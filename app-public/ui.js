@@ -16,6 +16,25 @@ export function libraryTagHref(query, tag) {
     params.set('tags', tag);
     return '#library?' + params;
 }
+export function tagInput(id, request) {
+    const input = text('tag', '', { required: true, maxlength: 64, list: id,
+        'aria-label': 'Tag name', placeholder: 'Add a tag…' });
+    const suggestions = h('datalist', { id });
+    let timer;
+    for (const event of ['focus', 'input']) input.addEventListener(event, () => {
+        clearTimeout(timer);
+        const query = input.value;
+        timer = setTimeout(async () => {
+            try {
+                const { rows } = await request('tags', { q: query });
+                if (input.value === query) suggestions.replaceChildren(...rows.map(value => h('option', { value })));
+            } catch {
+                if (input.value === query) suggestions.replaceChildren();
+            }
+        }, 150);
+    });
+    return { input, suggestions };
+}
 export const date = value => value
     ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value.replace(' ', 'T') + 'Z'))
     : '—';

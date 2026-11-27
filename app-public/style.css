@@ -287,6 +287,12 @@ td a { font-weight: 500; }
 .master-caption:empty { display: none; }
 .master-caption strong { font: 700 1.4rem/1.1 var(--display); }
 .master-caption p { color: var(--mute); font-style: italic; }
+.discussion-tags { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; margin-bottom: .65rem; }
+.discussion-tags > strong { font: 700 1.15rem/1 var(--display); text-transform: uppercase; }
+.discussion-tags .tags { gap: .25rem; }
+.discussion-tags input { width: 10rem; }
+.discussion-tags :is(button, input) { padding: .18rem .42rem; font-size: .9rem; }
+.discussion-tags form .error { flex-basis: 100%; }
 .discussion-grid {
     --discussion-height: clamp(280px, 34vh, 345px);
     display: grid;

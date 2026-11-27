@@ -111,6 +111,10 @@ function mutate(string $action, array $user): array
             if ($action === 'upload') {
                 $version = uploadVersion($actor, $id, $track['master_id'], $key, identifier('parent', null, true),
                     input('description', 10000));
+            } elseif ($action === 'add_tag') {
+                assignTag($actor, $id, required('tag', 64));
+                $result = ['tags'=>trackTags([$id])[$id] ?? [],
+                    'updated_at'=>sql('SELECT updated_at FROM tracks WHERE id=?', [$id])->fetchColumn()];
             } elseif (in_array($action, ['post_message', 'edit_message', 'delete_message'], true)) {
                 $result = changeMessage($action, $track, $user);
             } elseif (in_array($action, ['set_artwork', 'remove_artwork'], true)) {
@@ -211,9 +215,6 @@ function editTrack(string $action, array $user, array $track): array
             }
             versionFor($id, $version);
             rateVersion($action,$actor,$id,$version);
-            break;
-        case 'add_tag':
-            assignTag($actor, $id, required('tag', 64));
             break;
         case 'remove_tag':
             $tag = identifier('tag_id');

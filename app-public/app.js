@@ -1,4 +1,4 @@
-import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref } from './ui.js';
+import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref, tagInput } from './ui.js';
 import { trackView, createView } from './track.js';
 import { events } from './events.js';
 import { discussionView } from './discussion.js';
@@ -216,7 +216,7 @@ function masterPanels(id, detail, refresh) {
     return [summary, editor];
 }
 
-async function library(query) {
+async function library(query, openTrack) {
     const [data, authors] = await Promise.all([request('library', Object.fromEntries(query)), request('authors')]);
     const value = key => query.get(key) || '';
     const filters = h('form', { class: 'filters', 'aria-label': 'Library filters', onsubmit: event => {
@@ -267,10 +267,11 @@ async function library(query) {
             if (data.updated_at) activityCell.textContent = date(data.updated_at);
         };
         updateCount(row);
+        const rowTags = h('td', {}, row.tags.map(tagLink));
         const entry = h('tr', { class: 'catalog-entry', 'data-version': row.version_id, 'data-title': row.title },
             controls,
             h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), master, status)),
-            author, h('td', {}, row.tags.map(tagLink)), activityCell, score,
+            author, rowTags, activityCell, score,
             h('td', { class: 'catalog-discussion' }, indicator),
             h('td', { class: 'catalog-actions' }, manageVersions(id)));
         const cell = h('td', { colspan: 8 });
@@ -336,9 +337,22 @@ async function library(query) {
             thread = discussionView(id, {user: session.user, form, request, onCount: updateCount});
             panels = [h('p', { class: 'discussion-message', role: 'status' }, 'Loading ratings…'), h('div')];
             masterCaption = h('div', { class: 'master-caption' });
+            const chips = h('div', { class: 'tags' }, row.tags.map(tagLink));
+            const tag = tagInput('library-tag-suggestions-' + id, request);
+            const addTag = form('add_tag', 'Add tag', [hiddenFields({ track: id }), tag.input, tag.suggestions], result => {
+                row.tags = result.tags;
+                rowTags.replaceChildren(...row.tags.map(tagLink));
+                chips.replaceChildren(...row.tags.map(tagLink));
+                activityCell.textContent = date(result.updated_at);
+                tag.input.value = '';
+                if (addTag.contains(document.activeElement) || document.activeElement === document.body) {
+                    tag.input.focus({ preventScroll: true });
+                }
+            }, { inline: true });
+            const tags = h('div', { class: 'discussion-tags' }, h('strong', {}, 'Tags'), chips, addTag);
             cell.replaceChildren(h('div', { class: 'master-discussion' },
                 h('header', { class: 'discussion-toolbar' }, h('h2', {}, 'Master discussion / ratings'),
-                    masterCaption, manageVersions(id)),
+                    masterCaption, manageVersions(id)), tags,
                 h('div', { class: 'discussion-grid' }, h('div', { class: 'rating-columns' }, panels), thread.element)));
             if (focus) thread.focus();
             thread.load();
@@ -351,6 +365,7 @@ async function library(query) {
         entry.addEventListener('click', event => {
             if (!event.target.closest('a, button') && !window.getSelection()?.toString()) toggle();
         });
+        if (String(id) === openTrack) requestAnimationFrame(() => { if (entry.isConnected) open(); });
         return [entry, discussion];
     });
     return h('section', { class: 'catalog', 'aria-label': 'Library' },
@@ -425,10 +440,14 @@ async function render() {
         else if (page === 'activity') content = await activity(id, query);
         else {
             for (const obsolete of ['mode', 'after', 'before', 'master']) query.delete(obsolete);
+            const openTrack = query.get('open');
+            query.delete('open');
             libraryHash = '#library' + (query.size ? '?' + query : '');
-            if (location.hash && location.hash !== libraryHash) history.replaceState(history.state, '', libraryHash);
+            const target = /^[1-9]\d*$/.test(openTrack || '')
+                ? libraryHash + (query.size ? '&' : '?') + 'open=' + openTrack : libraryHash;
+            if (location.hash && location.hash !== target) history.replaceState(history.state, '', target);
             $('search').value = query.get('q') || '';
-            content = await library(query);
+            content = await library(query, openTrack);
         }
         if (requestId === revision) {
             view.replaceChildren(content);

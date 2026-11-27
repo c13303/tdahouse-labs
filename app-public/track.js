@@ -1,4 +1,4 @@
-import { h, button, link, date, field, text, area, select, hiddenFields, badge, panel, libraryTagHref } from './ui.js';
+import { h, button, link, date, field, text, area, select, hiddenFields, badge, panel, libraryTagHref, tagInput } from './ui.js';
 import { events } from './events.js';
 import { artworkPicker } from './artwork.js';
 
@@ -53,7 +53,7 @@ export function createView(ctx) {
             field('Track title', title),
             field('Initial version name', nameInput('V1')), field('Version description', area('version_description')),
             field('Tags', text('tags', '', { maxlength: 512, placeholder: 'Comma-separated tags' }))),
-    ], result => { location.hash = '#track/' + result.track; }, { className: 'upload-form' });
+    ], result => { location.hash = '#library?open=' + result.track; }, { className: 'upload-form' });
     create.id = 'create-track-form';
     return h('section', { class: 'workspace' },
         h('div', { class: 'main-workspace' }, link('Back to library', ctx.libraryHash),
@@ -185,21 +185,9 @@ export function trackView(initial, ctx) {
         await refresh();
     }, { className: 'upload-form' });
     const titleInput = text('title', data.track.title, { maxlength: 160, required: true });
-    const tagInput = text('tag', '', { required: true, maxlength: 64, list: 'tag-suggestions', placeholder: 'Add tag' });
-    const tagSuggestions = h('datalist', { id: 'tag-suggestions' });
-    let suggestTimer;
-    for (const event of ['focus', 'input']) tagInput.addEventListener(event, () => {
-        clearTimeout(suggestTimer);
-        const query = tagInput.value;
-        suggestTimer = setTimeout(async () => {
-            try {
-                const result = await ctx.request('tags', { q: query });
-                if (tagInput.value === query) tagSuggestions.replaceChildren(...result.rows.map(tag => h('option', { value: tag })));
-            } catch { tagSuggestions.replaceChildren(); }
-        }, 150);
-    });
-    const tagForm = ctx.form('add_tag', 'Add', [hiddenFields({ track: trackId }), tagInput, tagSuggestions], async () => {
-        tagInput.value = '';
+    const tag = tagInput('tag-suggestions', ctx.request);
+    const tagForm = ctx.form('add_tag', 'Add', [hiddenFields({ track: trackId }), tag.input, tag.suggestions], async () => {
+        tag.input.value = '';
         await refresh();
     }, { inline: true });
     const removeTrack = ctx.form('delete_track', 'Delete track', hiddenFields({ track: trackId }),
