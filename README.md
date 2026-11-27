@@ -51,3 +51,7 @@ python3 tests/smoke.py --mp3 storage/test/tone.mp3 --users smoke-creator smoke-c
 The first command exercises anonymous HTTP access and CSRF without a database. The second also exercises authenticated workflows and asks for test passwords through the terminal. Use a browser on loopback to verify keyboard navigation, drag and drop, upload progress, and cross-view playback.
 
 See [deployment and maintenance](docs/deployment.md) and the [environment audit](docs/audit.md).
+
+## Source archive for review
+
+On Windows with Git installed, run `zip.bat` from the project checkout. It creates `tdahouse-labs-source.zip` at the root using the current commit. Commit any changes you want included. The archive includes the source, migrations, tests, setup and deployment docs, and example configuration. Local credentials, uploaded audio, runtime files and Git history stay outside the export.
