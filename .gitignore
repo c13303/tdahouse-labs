@@ -1,0 +1,4 @@
+/config/local.php
+/storage/*
+/public/*
+!/public/index.html
