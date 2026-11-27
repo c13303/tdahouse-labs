@@ -3,6 +3,7 @@ import { trackView, createView } from './track.js';
 import { events } from './events.js';
 import { discussionView } from './discussion.js';
 import { notificationCenter } from './notifications.js';
+import { mobileApp, mobileViewport } from './mobile.js';
 import { player } from './player.js';
 
 const $ = id => document.getElementById(id);
@@ -74,10 +75,11 @@ async function request(action, params, form) {
 }
 
 const notifications = notificationCenter(request, track => {
+    if (mobileViewport.matches) return mobile.open('#listen/' + track);
     const target = '#library?open=' + track;
     if (location.hash === target) render();
     else location.hash = target;
-});
+}, () => mobile.open('#notifications'));
 
 function upload(action, form, progress, percent) {
     return new Promise((resolve, reject) => {
@@ -138,13 +140,13 @@ function form(action, label, controls, done = () => render(), options = {}) {
     } }, controls, submit, progressLine, error);
 }
 
-function play(track, version, title, name, toggle = false) {
+function play(track, version, title, name, toggle = false, metadata = {}) {
     const id = String(version);
     if (playing?.version !== id) {
         const changedTrack = playing?.track !== String(track);
-        playing = { track: String(track), version: id };
+        playing = { ...metadata, track: String(track), version: id, title, name };
         vinyl.removeAttribute('data-spinning');
-        if (changedTrack) loadVinyl(track);
+        if (changedTrack || metadata.artwork !== undefined) loadVinyl(track, metadata.artwork);
         audio.src = endpoint('audio', { version });
         $('playing-title').textContent = title;
         $('playing-version').textContent = name;
@@ -153,6 +155,10 @@ function play(track, version, title, name, toggle = false) {
     else if (toggle && !audio.paused) {
         audio.pause();
         return;
+    }
+    else if (metadata.mobile && !playing.mobile) {
+        Object.assign(playing, metadata);
+        loadVinyl(track, metadata.artwork);
     }
     transport.sync();
     syncCatalog();
@@ -495,13 +501,16 @@ function syncCatalog() {
             control.setAttribute('aria-label', (active ? 'Pause ' : 'Play ') + row.dataset.title);
         }
     }
+    mobile.sync();
     const { previous, next } = adjacentPlayback();
     previousTrack.disabled = !previous;
     nextTrack.disabled = !next;
 }
 for (const event of ['play', 'pause', 'ended', 'emptied']) audio.addEventListener(event, syncCatalog);
 audio.addEventListener('ended', () => {
-    if ($('autoplay').checked) adjacentPlayback().next?.click();
+    if (mobileViewport.matches) {
+        if (mobile.autoplay()) mobile.step(1);
+    } else if ($('autoplay').checked) adjacentPlayback().next?.click();
 });
 const context = () => ({
     user: session.user, maxBytes: session.max_bytes, artworkMaxBytes: session.artwork_max_bytes, form, request, libraryHash,
@@ -511,21 +520,52 @@ const context = () => ({
     player: transport, render, download: version => endpoint('audio', { version, download: 1 }),
 });
 
+const mobile = mobileApp({ request, artworkUrl, audio, current: () => playing, notice, render,
+    play: (item, toggle) => play(item.track, item.version, item.title, item.name, toggle, { ...item, mobile: true }) });
+mobileViewport.addEventListener('change', render);
+
 async function render() {
     const requestId = ++revision;
     const [route, search = ''] = (location.hash.slice(1) || 'library').split('?');
-    const [page, id = ''] = route.split('/');
-    const query = new URLSearchParams(search);
+    let [page, id = ''] = route.split('/');
+    let query = new URLSearchParams(search);
     $('account-bar').hidden = !session?.user;
     notifications.setUser(session?.user?.id);
-    $('admin-link').hidden = !can('admin');
-    $('new-track-action').hidden = !can('manage') || ['track', 'new', 'activity', 'admin'].includes(page);
+    const onMobile = mobileViewport.matches;
+    const resolved = mobile.route(page, id, query, session?.user?.id);
+    ({ page, id } = resolved);
+    query = resolved.query || query;
+    const mobileHash = !onMobile && ['listen', 'notifications', 'now-playing'].includes(page);
+    if (mobileHash) {
+        const track = page === 'listen' ? id : null;
+        page = 'library';
+        query = new URLSearchParams(mobile.libraryHash.split('?')[1]);
+        if (track) query.set('open', track);
+    }
+    $('admin-link').hidden = onMobile || !can('admin');
+    $('new-track-action').hidden = onMobile || !can('manage') || ['track', 'new', 'activity', 'admin'].includes(page);
     $('identity').textContent = session?.user?.username || '';
     if (page !== 'track' || workspace?.id !== id || !session?.user) workspace = null;
     try {
         let content;
+        let loaded;
+        let notificationView;
+        if (!onMobile || page !== 'notifications' || !session?.user) notifications.present(onMobile);
         if (!session?.user) content = signIn();
-        else if (page === 'admin') {
+        else if (onMobile) {
+            if (page === 'now-playing') content = mobile.full;
+            else if (page === 'notifications') content = notificationView = h('section', { class: 'mobile-notifications' });
+            else {
+                if (page === 'listen') loaded = await mobile.detail(id, { form, user: session.user, can, masterPanels });
+                else {
+                    for (const obsolete of ['mode', 'after', 'before', 'master', 'open', 'presentation', 'track', 'action']) query.delete(obsolete);
+                    libraryHash = '#library' + (query.size ? '?' + query : '');
+                    if (location.hash && location.hash !== libraryHash) history.replaceState(history.state, '', libraryHash);
+                    loaded = await mobile.library(query, pagination);
+                }
+                content = loaded.element;
+            }
+        } else if (page === 'admin') {
             content = can('admin') ? await adminView() : h('p', { class: 'error', role: 'alert' }, 'Access denied.');
         } else if ((page === 'new' || page === 'track') && !can('manage')) {
             content = h('p', { class: 'error', role: 'alert' }, 'Access denied.');
@@ -547,12 +587,16 @@ async function render() {
             libraryHash = '#library' + (query.size ? '?' + query : '');
             const target = /^[1-9]\d*$/.test(openTrack || '')
                 ? libraryHash + (query.size ? '&' : '?') + 'open=' + openTrack : libraryHash;
-            if (location.hash && location.hash !== target) history.replaceState(history.state, '', target);
+            if (!mobileHash && location.hash && location.hash !== target) history.replaceState(history.state, '', target);
             $('search').value = query.get('q') || '';
             content = await library(query, openTrack);
         }
         if (requestId === revision) {
             view.replaceChildren(content);
+            if (onMobile && session?.user) {
+                if (notificationView) notifications.present(true, notificationView);
+                mobile.enter(page, libraryHash, loaded);
+            }
             transport.sync();
             syncCatalog();
         }
@@ -565,7 +609,7 @@ async function render() {
 }
 
 document.addEventListener('keydown', event => {
-    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || !session?.user
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || !session?.user || mobileViewport.matches
         || event.target.closest('input, textarea, select, [contenteditable]')) return;
     event.preventDefault();
     $('search').focus();

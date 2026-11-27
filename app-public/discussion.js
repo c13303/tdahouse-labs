@@ -1,6 +1,6 @@
 import { h, button, area, date, hiddenFields } from './ui.js';
 
-export function discussionView(track, {user, canReview, form, request, onCount}) {
+export function discussionView(track, {user, canReview, form, request, onCount, pageScroll = false}) {
     const heading = h('h3', { tabindex: -1 }, 'Discussion');
     const older = button('Load older messages', () => load(true), 'thread-link');
     older.hidden = true;
@@ -71,14 +71,14 @@ export function discussionView(track, {user, canReview, form, request, onCount})
             }, 'thread-link'));
             body.hidden = true;
             editBox.hidden = false;
-            input.focus({ preventScroll: true });
+            input.focus({ preventScroll: !pageScroll });
         }, 'thread-link');
         edit.dataset.edit = '';
         const actions = canReview && h('div', { class: 'thread-actions' }, button('Reply', () => {
             replyTo.value = row.id;
             reference.textContent = 'Replying to ' + row.username + ' · ' + row.message.slice(0, 120);
             reply.hidden = false;
-            message.focus({ preventScroll: true });
+            message.focus({ preventScroll: !pageScroll });
         }, 'thread-link'), own && edit,
         (own || user.role === 'admin') && form('delete_message', 'Delete', hiddenFields(keys),
             result => { accept(result); heading.focus({ preventScroll: true }); },

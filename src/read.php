@@ -72,9 +72,11 @@ function library(int $user, ?int $target = null): array
     if ($tracks) {
         array_unshift($params, $user, $user);
     }
+    $mobile = ($_GET['presentation'] ?? '') === 'mobile';
+    $mobileFields = $mobile ? ', SHA2(t.artwork_key,256) AS artwork, v.description AS description' : '';
     $rows = sql("SELECT t.id AS track_id,t.title,t.description AS track_description,t.updated_at,t.master_id,v.id AS version_id,v.name,
         (SELECT COUNT(*) FROM versions cv WHERE cv.track_id=t.id AND cv.deleted=0) AS version_count,
-        v.created_at,u.username,r.average,COALESCE(r.votes,0) votes$reviewState,
+        v.created_at,u.username,r.average,COALESCE(r.votes,0) votes$reviewState$mobileFields,
         (SELECT MIN(g.name) FROM track_tags tt JOIN tags g ON g.id=tt.tag_id WHERE tt.track_id=t.id) first_tag
         FROM tracks t $join LEFT JOIN users u ON u.id=COALESCE(v.author,t.creator)
         LEFT JOIN (SELECT version_id, AVG(score) average, COUNT(*) votes FROM ratings GROUP BY version_id) r ON r.version_id=t.master_id

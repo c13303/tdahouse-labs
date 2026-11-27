@@ -418,3 +418,11 @@ Ask questions only for genuinely blocking decisions.
 Report administrative requirements separately, with exact commands.
 
 Deliver a fully functional, tested and maintainable application.
+
+## Mobile listening and collaboration
+
+At widths up to 768 CSS pixels, the signed-in app opens a dedicated Library with current masters, artwork, search, author and tag filters, minimum rating, sorting and pagination. Library history restores the filters and page scroll. Track details show the current master and descriptions, version-specific ratings and reviews, and the ongoing track discussion. Ratings, discussion actions and tag additions follow the existing account permissions. Mobile production links resolve to the relevant listening view or the Library.
+
+The persistent mini-player and Now Playing screen share the desktop audio element. Mobile playback follows the Library ordering and active filters from the point playback began. The queue loads further pages as needed. Autoplay starts enabled for the mobile session and can be toggled from Now Playing. The browser controls playback availability in the background. Media Session adds metadata and supported controls where the browser implements them.
+
+The notification bell opens a dedicated screen with unread indicators and persistent read state. Selecting an item opens its track detail. Desktop production and management remain available at wider widths.

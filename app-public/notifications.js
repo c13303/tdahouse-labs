@@ -16,7 +16,7 @@ function relativeDate(value) {
     return date(value);
 }
 
-export function notificationCenter(request, openTrack) {
+export function notificationCenter(request, openTrack, mobileRoute) {
     const byId = id => document.getElementById('notification-' + id);
     const bell = byId('bell');
     const count = byId('count');
@@ -25,6 +25,8 @@ export function notificationCenter(request, openTrack) {
     const status = byId('status');
     const more = byId('more');
     const readAll = byId('read-all');
+    const dropdown = panel.parentElement;
+    let mobile = false;
     let user, timer, cursor, unreadCount = 0;
     let countRevision = 0;
     let listRevision = 0;
@@ -41,7 +43,7 @@ export function notificationCenter(request, openTrack) {
     }
 
     function positionPanel() {
-        if (panel.hidden) return;
+        if (mobile || panel.hidden) return;
         panel.style.removeProperty('--notification-offset');
         const { left } = panel.getBoundingClientRect();
         if (left < 12) panel.style.setProperty('--notification-offset', (left - 12) + 'px');
@@ -81,7 +83,7 @@ export function notificationCenter(request, openTrack) {
         const preview = row.action === 'version_uploaded' ? row.version_name : row.preview;
         const entry = h('li', { 'data-unread': row.read_at == null },
             h('a', {
-                href: '#library?open=' + row.track_id,
+                href: mobile ? '#listen/' + row.track_id : '#library?open=' + row.track_id,
                 onclick: event => {
                     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                     event.preventDefault();
@@ -126,6 +128,7 @@ export function notificationCenter(request, openTrack) {
     }
 
     bell.addEventListener('click', () => {
+        if (mobile) return mobileRoute();
         if (!panel.hidden) return close();
         panel.hidden = false;
         positionPanel();
@@ -150,10 +153,10 @@ export function notificationCenter(request, openTrack) {
         }
     });
     document.addEventListener('click', event => {
-        if (!panel.hidden && !bell.parentElement.contains(event.target)) close();
+        if (!mobile && !panel.hidden && !bell.parentElement.contains(event.target)) close();
     });
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !panel.hidden) {
+        if (!mobile && event.key === 'Escape' && !panel.hidden) {
             close();
             bell.focus();
         }
@@ -162,6 +165,19 @@ export function notificationCenter(request, openTrack) {
     document.addEventListener('visibilitychange', refreshCount);
 
     return {
+        present(onMobile, destination) {
+            mobile = onMobile;
+            if (destination) {
+                destination.append(panel);
+                panel.hidden = false;
+                bell.setAttribute('aria-expanded', 'true');
+                reload();
+                refreshCount();
+            } else if (panel.parentElement !== dropdown || (mobile && !panel.hidden)) {
+                close();
+                dropdown.append(panel);
+            }
+        },
         setUser(id) {
             if (user === id) return;
             user = id;
