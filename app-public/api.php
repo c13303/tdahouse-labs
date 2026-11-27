@@ -33,7 +33,7 @@ try {
     }
     $user = currentUser();
     if ($method === 'GET' && $action === 'session') {
-        jsonResponse(['user'=>$user, 'csrf'=>$_SESSION['csrf'], 'max_bytes'=>config()['max_bytes']]);
+        jsonResponse(['user'=>$user, 'csrf'=>$_SESSION['csrf']] + uploadLimits());
         return;
     }
     if (!$user) {

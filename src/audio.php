@@ -1,6 +1,20 @@
 <?php
 declare(strict_types=1);
 
+function uploadLimits(): array
+{
+    $fileLimit = ini_parse_quantity(ini_get('upload_max_filesize'));
+    $postLimit = ini_parse_quantity(ini_get('post_max_size'));
+    $max = (int) config()['max_bytes'];
+    if ($fileLimit > 0) {
+        $max = min($max, $fileLimit);
+    }
+    if ($postLimit > 0) {
+        $max = min($max, max(0, $postLimit - 65536));
+    }
+    return ['max_bytes' => $max, 'php_file_bytes' => $fileLimit, 'php_post_bytes' => $postLimit];
+}
+
 function frameLength(string $data, int $offset): int
 {
     if (strlen($data) < $offset + 4) {

@@ -1,112 +1,55 @@
 # Deployment and maintenance
 
-The staged web root is `app-public/`. The existing Apache document root is `public/`. Review Apache identity, FPM routing, filesystem permissions and upload limits before authorizing publication. Run the commands below as the administrator only after reviewing the host's existing configuration.
+TDAHouse Labs runs under the existing Apache mod_php runtime as `www-data`, with the administrator's approval. Use the dedicated MySQL database and restricted database user. Keep application secrets, sessions and MP3s outside `public/`. Other PHP applications running under the same Unix identity share its access to these paths.
 
-## Review Apache and provision the runtime
+## Filesystem access
 
-Inspect the loaded modules and target virtual host locally. Verify which other applications, if any, can execute under Apache's identity.
+The project root allows the existing `www-data` group to traverse it. The web root is readable by that group, and the deployment files are mode `0640`, owned by `tdahouse-agent:www-data`. Named POSIX ACLs grant `www-data` traversal of `src`, `config` and `storage`, read access to the PHP source and `config/local.php`, and read/write/traversal rights to `storage/audio` and `storage/sessions`. The runtime receives no write access to source or credentials. MP3s are stored with mode `0600`.
+
+If permissions need reapplying and `setfacl` is available, run from the project directory as the owner:
 
 ```sh
-apache2ctl -M
-apache2ctl -S
-systemctl status php8.3-fpm
+setfacl -m u:www-data:--x src config storage
+setfacl -m u:www-data:r-- src/*.php config/local.php
+setfacl -m u:www-data:rwx storage/audio storage/sessions
 ```
 
-Provision PHP 8.3 FPM with PDO MySQL, mbstring and fileinfo if absent. On Ubuntu with the PHP 8.3 packages available, the administrator can run:
+If the credentials file is replaced, reapply its ACL. Keep Codex credentials outside the project and outside the document root.
+
+## Publish an update
 
 ```sh
-apt-get install php8.3-fpm php8.3-mysql php8.3-mbstring acl
-a2enmod proxy_fcgi setenvif
-```
-
-Use a dedicated runtime user. This example assumes a new system identity. Grant only traversal of the project root, read access to code and configuration, and write access to designated runtime directories. Keep configuration and application files owned by the deployment operator.
-
-```sh
-useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tdahouse-runtime
 cd /var/www/tdahouse-labs
-install -d -o tdahouse-runtime -g tdahouse-runtime -m 0700 storage/audio storage/sessions storage/logs storage/uploads
-# Allow the deployment operator to maintain the private runtime directories.
-setfacl -m u:tdahouse-agent:rwx storage/audio storage/sessions storage/logs storage/uploads
-setfacl -d -m u:tdahouse-agent:rwx storage/audio storage/sessions storage/logs storage/uploads
-setfacl -m u:tdahouse-runtime:--x . storage
-setfacl -R -m u:tdahouse-runtime:rX src config
-setfacl -m d:u:tdahouse-runtime:r-x config src
-runuser -u www-data -- test ! -r config/local.php
-runuser -u www-data -- test ! -x storage
-runuser -u tdahouse-runtime -- test -r config/local.php
-runuser -u tdahouse-runtime -- test -w storage/audio
+php cli/migrate.php
+install -m 0640 app-public/* public/
 ```
 
-The MP3 files are explicitly chmodded to `0600`. Perform backups using an administrator with appropriate read access. Reapply and verify the configuration ACL after replacing the local credentials file. For production, keep `secure_cookie` set to `true`.
+Verify the HTTPS login page and an authenticated upload, streaming request and Range response. The original Online page is archived at `storage/deployment/index.html` on the deployment host.
 
-After confirming exclusive trust of the Apache identity for socket access, create `/etc/php/8.3/fpm/pool.d/tdahouse-labs.conf` using the following administrator command:
+## Optional 1 GiB upload limit
+
+The active HTTPS virtual host was tested with PHP limits of 2 MiB per file and 8 MiB per request. The interface shows the effective PHP limit. To raise it only for this application, an administrator can run:
 
 ```sh
-cat > /etc/php/8.3/fpm/pool.d/tdahouse-labs.conf <<'POOL'
-[tdahouse-labs]
-user = tdahouse-runtime
-group = tdahouse-runtime
-listen = /run/php/tdahouse-labs.sock
-listen.owner = www-data
-listen.group = www-data
-listen.mode = 0600
-pm = ondemand
-pm.max_children = 6
-pm.process_idle_timeout = 15s
-request_terminate_timeout = 2h
-clear_env = yes
-security.limit_extensions = .php
-php_admin_flag[display_errors] = off
-php_admin_flag[log_errors] = on
-php_admin_value[error_log] = /var/www/tdahouse-labs/storage/logs/php.log
-php_admin_value[upload_tmp_dir] = /var/www/tdahouse-labs/storage/uploads
-php_admin_value[upload_max_filesize] = 1024M
-php_admin_value[post_max_size] = 1030M
-php_admin_value[max_input_time] = 3600
-php_admin_value[max_execution_time] = 3600
-POOL
-php-fpm8.3 -tt
-systemctl reload php8.3-fpm
+sudoedit /etc/apache2/sites-available/tdahouse-labs.5tfu.org-le-ssl.conf
 ```
 
-Add this inside the **target HTTPS virtual host**. Confirm that any other ProxyTimeout, RequestReadTimeout, reverse proxy, or request-body limit in the serving path supports the intended upload size and expected client connection speeds. Avoid changing those directives globally.
+Add the following inside the existing `<Directory /var/www/tdahouse-labs/public>` block:
 
 ```apache
-<Directory "/var/www/tdahouse-labs/public">
-    Options -Indexes -ExecCGI -MultiViews
-    AllowOverride None
-    Require all granted
-    DirectoryIndex index.html index.php
-    LimitRequestBody 1080033280
-    <FilesMatch "^(index|api)\.php$">
-        SetHandler "proxy:unix:/run/php/tdahouse-labs.sock|fcgi://localhost/"
-    </FilesMatch>
-</Directory>
+php_admin_value upload_max_filesize 1024M
+php_admin_value post_max_size 1030M
+php_admin_value max_input_time 3600
+LimitRequestBody 1080033280
 ```
+
+Then validate and reload Apache:
 
 ```sh
-apache2ctl configtest
-systemctl reload apache2
+sudo apache2ctl configtest && sudo systemctl reload apache2
 ```
 
-Verify effective web upload and request settings within the dedicated pool and confirm via authenticated testing on a review instance. The application caps each MP3 at 1 GiB by default. PHP request limits must allow multipart overhead. Budget temporary and final disk space and enforce an appropriate worker and connection budget.
-
-## Publish after approval
-
-Populate the dedicated database configuration using a private editor, run the migrations and CLI account creation, and run the smoke suite using a separate review instance. Once isolation and deployment are approved, install the staged files. Take the test page out of the web root last to switch the default index.
-
-```sh
-cd /var/www/tdahouse-labs
-runuser -u tdahouse-agent -- php cli/migrate.php
-runuser -u tdahouse-agent -- php cli/users.php create alice admin
-install -o tdahouse-agent -g www-data -m 0640 app-public/* public/
-setfacl -m u:tdahouse-runtime:--x public
-setfacl -m u:tdahouse-runtime:r-- public/index.php public/api.php
-install -d -m 0700 storage/deployment
-mv public/index.html storage/deployment/index.html
-```
-
-Verify that HTTPS returns the sign-in shell, an unauthenticated audio URL returns 401, session cookies carry Secure and HttpOnly, and an authenticated small MP3 accepts a Range request. Check that the intended large upload is accepted from a representative connection. Restore the saved test page and move the staged browser assets and PHP entry points out of the document root if rollback is required. Specifically, the deployed set is `index.php`, `api.php`, `app.js`, `track.js`, `ui.js` and `style.css`.
+Recheck the web limits and test on a representative connection. Budget space for PHP's temporary upload and final storage, including concurrent uploads.
 
 ## Backups and maintenance
 

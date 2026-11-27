@@ -5,7 +5,7 @@ Private music production workspace for collaborative MP3 versioning. Tracks orga
 ## Project layout
 
 - `app-public/` contains the staged PHP entry points and browser assets.
-- `public/` serves the existing Apache test page pending deployment approval.
+- `public/` serves the deployed application through Apache.
 - `src/` contains authentication, queries, mutations and MP3 handling.
 - `migrations/` contains ordered MySQL migrations.
 - `config/` contains the example configuration and ignored local credentials.

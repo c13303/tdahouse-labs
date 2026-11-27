@@ -20,7 +20,7 @@ function uploadForm(track, versions, ctx) {
         ? versions.map(v => [v.id, v.name + ' (#' + v.id + ')']) : [['','First version']], track.master_id);
     const details = panel('Upload version', ctx.form('upload', 'Upload MP3', [
         hiddenFields({ track: track.id }), field('Parent', parent), ...versionForm(), drop,
-        h('p', { class: 'muted' }, 'Configured file limit: ' + Math.floor(ctx.maxBytes / 1048576) + ' MiB'),
+        h('p', { class: 'muted' }, 'Upload limit: ' + Number((ctx.maxBytes / 1048576).toFixed(2)) + ' MiB'),
     ]));
     details.id = 'upload-version';
     return { details, choose: id => {
