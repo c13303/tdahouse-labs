@@ -4,6 +4,7 @@ const actionLabels = {
     track_created: 'Created track', track_edited: 'Edited track', version_uploaded: 'Uploaded version',
     fork_created: 'Created fork', version_edited: 'Edited version', master_changed: 'Changed master',
     rating_added: 'Added rating', rating_edited: 'Edited rating', rating_deleted: 'Deleted rating',
+    artwork_updated: 'Updated artwork', artwork_removed: 'Removed artwork',
     tag_added: 'Assigned tag', tag_removed: 'Removed tag', version_deleted: 'Deleted version', track_deleted: 'Deleted track',
 };
 

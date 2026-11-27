@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-header("Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
@@ -30,6 +30,7 @@ header('Cache-Control: no-store');
     <div class="playing"><strong id="playing-title"></strong><span id="playing-version"></span></div>
     <audio id="audio" preload="metadata"></audio>
     <div id="footer-transport"></div>
+    <div id="vinyl" aria-hidden="true"><div class="record"><img alt="" hidden></div></div>
 </footer>
 </body>
 </html>

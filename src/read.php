@@ -152,6 +152,8 @@ function trackDetail(int $id): array
     if (!$track) {
         fail(404, 'Track not found.');
     }
+    $track['artwork'] = $track['artwork_key'] === null ? null : hash('sha256', $track['artwork_key']);
+    unset($track['artwork_key']);
     $versions = sql('SELECT v.id,v.parent_id,v.author,v.name,v.description,v.created_at,v.deleted,u.username
         FROM versions v JOIN users u ON u.id=v.author WHERE v.track_id=? ORDER BY v.id', [$id])->fetchAll();
     $contributed = sql('SELECT 1 FROM activity_log WHERE track_id=? AND actor<>? LIMIT 1', [$id,$track['creator']])->fetchColumn();

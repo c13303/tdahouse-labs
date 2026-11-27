@@ -6,6 +6,7 @@ require __DIR__ . '/../src/bootstrap.php';
 require ROOT . '/src/write.php';
 require ROOT . '/src/read.php';
 require ROOT . '/src/audio.php';
+require ROOT . '/src/artwork.php';
 require ROOT . '/src/auth.php';
 
 header('Cache-Control: no-store, private');
@@ -33,7 +34,7 @@ try {
     }
     $user = currentUser();
     if ($method === 'GET' && $action === 'session') {
-        jsonResponse(['user'=>$user, 'csrf'=>$_SESSION['csrf']] + uploadLimits());
+        jsonResponse(['user'=>$user, 'csrf'=>$_SESSION['csrf'], 'artwork_max_bytes'=>artworkUploadLimit()] + uploadLimits());
         return;
     }
     if (!$user) {
@@ -49,7 +50,7 @@ try {
             return;
         }
         session_write_close();
-        if (in_array($action, ['upload', 'create_with_audio'], true) && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        if (in_array($action, ['upload', 'create_with_audio', 'set_artwork'], true) && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
             fail(413, 'The upload exceeds the PHP request limit.');
         }
         jsonResponse(mutate($action, $user));
@@ -57,6 +58,10 @@ try {
     }
     if ($action === 'audio' && in_array($method, ['GET','HEAD'], true)) {
         streamAudio(identifier('version', $_GET), ($_GET['download'] ?? '') === '1');
+        return;
+    }
+    if ($action === 'artwork' && in_array($method, ['GET','HEAD'], true)) {
+        streamArtwork(identifier('track', $_GET));
         return;
     }
     session_write_close();

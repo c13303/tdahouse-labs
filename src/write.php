@@ -71,6 +71,7 @@ function mutate(string $action, array $user): array
 {
     $actor = (int) $user['id'];
     $key = null;
+    $artwork = $obsoleteArtwork = null;
     $remove = [];
     $version = null;
     $committing = false;
@@ -79,11 +80,16 @@ function mutate(string $action, array $user): array
         if (in_array($action, ['upload', 'create_with_audio'], true)) {
             $key = storeUpload();
         }
+        if ($action === 'set_artwork' || ($action === 'create_with_audio'
+            && ($_FILES['artwork']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE)) {
+            $artwork = storeArtwork();
+        }
         $transaction = db();
         $transaction->beginTransaction();
         if (in_array($action, ['create_track', 'create_with_audio'], true)) {
             $title = required('title', 160);
-            sql('INSERT INTO tracks(title,description,creator) VALUES (?,?,?)', [$title,input('description', 10000),$actor]);
+            sql('INSERT INTO tracks(title,description,creator,artwork_key) VALUES (?,?,?,?)',
+                [$title,input('description', 10000),$actor,$artwork]);
             $id = (int) db()->lastInsertId();
             change($actor,$id,'track_created',null,['title'=>$title]);
             if ($action === 'create_with_audio') {
@@ -104,8 +110,17 @@ function mutate(string $action, array $user): array
             if ($action === 'upload') {
                 $version = uploadVersion($actor, $id, $track['master_id'], $key, identifier('parent', null, true),
                     input('description', 10000));
+            } elseif (in_array($action, ['set_artwork', 'remove_artwork'], true)) {
+                $obsoleteArtwork = $track['artwork_key'];
+                if ($obsoleteArtwork !== $artwork) {
+                    sql('UPDATE tracks SET artwork_key=? WHERE id=?', [$artwork,$id]);
+                    change($actor,$id,$artwork === null ? 'artwork_removed' : 'artwork_updated',null,[]);
+                }
             } else {
                 $remove = editTrack($action, $user, $track);
+                if ($action === 'delete_track') {
+                    $obsoleteArtwork = $track['artwork_key'];
+                }
             }
         }
         $committing = true;
@@ -118,7 +133,13 @@ function mutate(string $action, array $user): array
         if ($key !== null && !$committing) {
             @unlink(audioPath($key));
         }
+        if ($artwork !== null && !$committing) {
+            @unlink(artworkPath($artwork));
+        }
         throw $error;
+    }
+    if ($obsoleteArtwork !== null && !@unlink(artworkPath($obsoleteArtwork))) {
+        error_log('Could not remove obsolete TDAHouse artwork.');
     }
     foreach ($remove as $fileKey) {
         $path = audioPath($fileKey);
@@ -200,7 +221,7 @@ function editTrack(string $action, array $user, array $track): array
                 fail(403, 'Only an administrator may delete this track.');
             }
             $keys = sql('SELECT file_key FROM versions WHERE track_id=? AND deleted=0', [$id])->fetchAll(PDO::FETCH_COLUMN);
-            sql('UPDATE tracks SET deleted=1,master_id=NULL WHERE id=?', [$id]);
+            sql('UPDATE tracks SET deleted=1,master_id=NULL,artwork_key=NULL WHERE id=?', [$id]);
             sql('UPDATE versions SET deleted=1 WHERE track_id=?', [$id]);
             change($actor,$id,'track_deleted',null,['title'=>$track['title']]);
             return $keys;

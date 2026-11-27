@@ -6,6 +6,8 @@ import { player } from './player.js';
 const $ = id => document.getElementById(id);
 const view = $('view');
 const audio = $('audio');
+const vinyl = $('vinyl');
+const vinylImage = vinyl.querySelector('img');
 let session;
 let playing;
 let revision = 0;
@@ -26,10 +28,29 @@ function stopAudio() {
     audio.load();
     $('player').hidden = true;
     playing = null;
+    vinylImage.hidden = true;
+    vinylImage.removeAttribute('src');
+    vinyl.removeAttribute('data-spinning');
     transport.sync();
 }
 
 const endpoint = (action, params = {}) => 'api.php?' + new URLSearchParams({ ...params, action });
+const artworkUrl = (track, revision) => endpoint('artwork', { track, ...(revision && { revision }) });
+
+function loadVinyl(track, artwork) {
+    vinylImage.hidden = true;
+    if (artwork === null) vinylImage.removeAttribute('src');
+    else vinylImage.src = artworkUrl(track, artwork);
+}
+vinylImage.addEventListener('load', () => { vinylImage.hidden = !vinylImage.naturalWidth; });
+vinylImage.addEventListener('error', () => { vinylImage.hidden = true; });
+const spinVinyl = () => vinyl.toggleAttribute('data-spinning', !audio.paused && !audio.ended && audio.readyState >= 3);
+audio.addEventListener('playing', spinVinyl);
+audio.addEventListener('seeked', spinVinyl);
+for (const event of ['pause', 'waiting', 'seeking', 'ended', 'emptied', 'error']) {
+    audio.addEventListener(event, () => vinyl.removeAttribute('data-spinning'));
+}
+
 
 async function response(res) {
     const body = await res.json().catch(() => ({}));
@@ -71,7 +92,7 @@ function upload(action, form, progress, percent) {
 }
 
 function form(action, label, controls, done = () => render(), options = {}) {
-    const uploading = ['upload', 'create_with_audio'].includes(action);
+    const uploading = ['upload', 'create_with_audio', 'set_artwork'].includes(action);
     const submit = h('button', { type: 'submit', 'aria-label': options.submitLabel, class: options.danger ? 'danger' : 'primary' }, label);
     const error = h('p', { class: 'error', role: 'alert', hidden: true });
     const progress = h('progress', { max: 1, 'aria-label': 'Upload progress', hidden: true });
@@ -90,7 +111,8 @@ function form(action, label, controls, done = () => render(), options = {}) {
         progress.removeAttribute('value');
         notice('');
         try {
-            if (uploading && data.get('audio').size > session.max_bytes) {
+            if ((data.get('audio')?.size || 0) > session.max_bytes
+                || (data.get('artwork')?.size || 0) > session.artwork_max_bytes) {
                 throw new Error('The file exceeds the configured upload limit.');
             }
             const result = uploading ? await upload(action, data, progress, percent) : await request(action, {}, data);
@@ -111,7 +133,10 @@ function form(action, label, controls, done = () => render(), options = {}) {
 function play(track, version, title, name, toggle = false) {
     const id = String(version);
     if (playing?.version !== id) {
+        const changedTrack = playing?.track !== String(track);
         playing = { track: String(track), version: id };
+        vinyl.removeAttribute('data-spinning');
+        if (changedTrack) loadVinyl(track);
         audio.src = endpoint('audio', { version });
         $('playing-title').textContent = title;
         $('playing-version').textContent = name;
@@ -348,7 +373,10 @@ function syncCatalog() {
 }
 for (const event of ['play', 'pause', 'ended', 'emptied']) audio.addEventListener(event, syncCatalog);
 const context = () => ({
-    user: session.user, maxBytes: session.max_bytes, form, request, libraryHash,
+    user: session.user, maxBytes: session.max_bytes, artworkMaxBytes: session.artwork_max_bytes, form, request, libraryHash,
+    artworkUrl, artworkChanged: (track, artwork) => {
+        if (playing?.track === String(track)) loadVinyl(track, artwork);
+    },
     player: transport, render, download: version => endpoint('audio', { version, download: 1 }),
 });
 

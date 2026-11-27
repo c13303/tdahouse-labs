@@ -1,0 +1,1 @@
+ALTER TABLE tracks ADD COLUMN artwork_key CHAR(48) NULL;

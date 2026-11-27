@@ -1,5 +1,6 @@
 import { h, button, link, date, field, text, area, select, hiddenFields, badge, panel } from './ui.js';
 import { events } from './events.js';
+import { artworkPicker } from './artwork.js';
 
 function filePicker(maxBytes, suggest = () => {}) {
     const file = text('audio', '', { type: 'file', accept: '.mp3,audio/mpeg', required: true });
@@ -45,6 +46,7 @@ export function createView(ctx) {
         if (title.value === '' || title.value === suggested) title.value = value.slice(0, 160);
         suggested = value.slice(0, 160);
     });
+    const artwork = artworkPicker('create-track-form', ctx.artworkMaxBytes);
     const create = ctx.form('create_with_audio', 'Create track', [
         drop,
         h('div', { class: 'upload-fields' },
@@ -52,10 +54,12 @@ export function createView(ctx) {
             field('Initial version name', nameInput('V1')), field('Version description', area('version_description')),
             field('Tags', text('tags', '', { maxlength: 512, placeholder: 'Comma-separated tags' }))),
     ], result => { location.hash = '#track/' + result.track; }, { className: 'upload-form' });
+    create.id = 'create-track-form';
     return h('section', { class: 'workspace' },
         h('div', { class: 'main-workspace' }, link('Back to library', ctx.libraryHash),
             h('h1', {}, 'New track'), panel('First MP3', create)),
-        h('aside', { class: 'sidebar' }, panel('Version tree', h('p', {}, 'The first MP3 becomes V1 and the initial master.'))));
+        h('aside', { class: 'sidebar' }, panel('Artwork', artwork.element),
+            panel('Version tree', h('p', {}, 'The first MP3 becomes V1 and the initial master.'))));
 }
 
 function versionTree(versions, selected, master, choose) {
@@ -148,6 +152,26 @@ export function trackView(initial, ctx) {
     const parent = select('parent', []);
     const uploadName = nameInput();
     const refresh = () => element.isConnected && ctx.render();
+    const artwork = artworkPicker('set-artwork-form', ctx.artworkMaxBytes);
+    const artworkKey = () => hiddenFields({ track: trackId });
+    const artworkUrl = () => data.track.artwork ? ctx.artworkUrl(trackId, data.track.artwork) : null;
+    const saveArtwork = ctx.form('set_artwork', 'Save artwork', artworkKey(), async () => {
+        await refresh();
+        artwork.update(artworkUrl(), true);
+    }, { inline: true });
+    saveArtwork.id = 'set-artwork-form';
+    const removeArtwork = ctx.form('remove_artwork', 'Remove artwork', artworkKey(), async () => {
+        await refresh();
+        artwork.update(artworkUrl(), true);
+    }, { inline: true });
+    const syncArtworkActions = () => {
+        saveArtwork.hidden = !artwork.input.files.length;
+        removeArtwork.hidden = !data.track.artwork || !!artwork.input.files.length;
+    };
+    artwork.input.addEventListener('artwork-selection', syncArtworkActions);
+    const artworkPanel = h('div', { class: 'track-artwork' }, artwork.element,
+        h('div', { class: 'artwork-actions' }, saveArtwork, removeArtwork));
+
     const upload = ctx.form('upload', 'Upload version', [
         hiddenFields({ track: trackId }), filePicker(ctx.maxBytes),
         h('div', { class: 'upload-fields' },
@@ -186,7 +210,9 @@ export function trackView(initial, ctx) {
     const element = h('section', { class: 'workspace' },
         h('div', { class: 'main-workspace' },
             h('div', { class: 'actions breadcrumbs' }, link('Back to library', ctx.libraryHash), link('Track activity', trackLink)),
-            h('header', { class: 'track-heading' }, h('p', { class: 'workspace-label' }, 'Manage versions'), title, meta, h('div', { class: 'tag-line' }, tags, tagForm), description),
+            h('header', { class: 'track-heading' },
+                h('div', {}, h('p', { class: 'workspace-label' }, 'Manage versions'), title, meta,
+                    h('div', { class: 'tag-line' }, tags, tagForm), description), artworkPanel),
             panel('Upload new version', upload),
             h('div', { class: 'work-row' },
                 panel('Track metadata', h('div', { class: 'metadata-controls' }, ctx.form('edit_track', 'Save track', [
@@ -237,6 +263,9 @@ export function trackView(initial, ctx) {
         const previous = data.track;
         data = next;
         const { track } = data;
+        artwork.update(artworkUrl());
+        syncArtworkActions();
+        if (previous.artwork !== track.artwork) ctx.artworkChanged(trackId, track.artwork);
         if (!current()) selected = track.master_id ?? data.versions[0]?.id;
         if (titleInput.value === previous.title) titleInput.value = track.title;
         if (descriptionInput.value === previous.description) descriptionInput.value = track.description;
