@@ -72,19 +72,28 @@ function mutate(string $action, array $user): array
     $actor = (int) $user['id'];
     $key = null;
     $remove = [];
+    $version = null;
     $committing = false;
     $transaction = null;
     try {
-        if ($action === 'upload') {
+        if (in_array($action, ['upload', 'create_with_audio'], true)) {
             $key = storeUpload();
         }
         $transaction = db();
         $transaction->beginTransaction();
-        if ($action === 'create_track') {
+        if (in_array($action, ['create_track', 'create_with_audio'], true)) {
             $title = required('title', 160);
             sql('INSERT INTO tracks(title,description,creator) VALUES (?,?,?)', [$title,input('description', 10000),$actor]);
             $id = (int) db()->lastInsertId();
             change($actor,$id,'track_created',null,['title'=>$title]);
+            if ($action === 'create_with_audio') {
+                $version = uploadVersion($actor, $id, null, $key, null, input('version_description', 10000));
+                foreach (array_unique(array_map('trim', explode(',', input('tags', 512)))) as $tag) {
+                    if ($tag !== '') {
+                        assignTag($actor, $id, $tag);
+                    }
+                }
+            }
         } else {
             $id = identifier('track');
             // Serialize all edits to the same track, including concurrent first uploads.
@@ -92,7 +101,12 @@ function mutate(string $action, array $user): array
             if (!$track) {
                 fail(404, 'Track not found.');
             }
-            $remove = editTrack($action, $user, $track, $key);
+            if ($action === 'upload') {
+                $version = uploadVersion($actor, $id, $track['master_id'], $key, identifier('parent', null, true),
+                    input('description', 10000));
+            } else {
+                $remove = editTrack($action, $user, $track);
+            }
         }
         $committing = true;
         $transaction->commit();
@@ -112,10 +126,10 @@ function mutate(string $action, array $user): array
             error_log('Could not remove deleted TDAHouse audio.');
         }
     }
-    return ['track' => $id];
+    return ['track' => $id, 'version' => $version];
 }
 
-function editTrack(string $action, array $user, array $track, ?string $key): array
+function editTrack(string $action, array $user, array $track): array
 {
     $id = (int) $track['id'];
     $actor = (int) $user['id'];
@@ -127,26 +141,6 @@ function editTrack(string $action, array $user, array $track, ?string $key): arr
             $description = input('description', 10000);
             sql('UPDATE tracks SET title=?,description=? WHERE id=?', [$title,$description,$id]);
             change($actor,$id,'track_edited',null,['title'=>[$track['title'],$title], 'description'=>[$track['description'],$description]]);
-            break;
-        case 'upload':
-            $parent = identifier('parent', null, true);
-            if ($parent !== null) {
-                versionFor($id, $parent);
-            } elseif ($master !== null) {
-                fail(422, 'Select the parent version.');
-            }
-            $fork = $parent !== null && sql('SELECT 1 FROM versions WHERE parent_id=? LIMIT 1', [$parent])->fetchColumn();
-            $name = required('name', 160);
-            sql('INSERT INTO versions(track_id,parent_id,author,name,description,file_key) VALUES (?,?,?,?,?,?)',
-                [$id,$parent,$actor,$name,input('description', 10000),$key]);
-            $version = (int) db()->lastInsertId();
-            change($actor,$id,'version_uploaded',$version,['name'=>$name,'parent'=>$parent]);
-            if ($fork) {
-                change($actor,$id,'fork_created',$version,['parent'=>$parent]);
-            }
-            if ($master === null) {
-                setMaster($actor,$id,null,$version);
-            }
             break;
         case 'edit_version':
         case 'master':
@@ -186,15 +180,7 @@ function editTrack(string $action, array $user, array $track, ?string $key): arr
             }
             break;
         case 'add_tag':
-            $name = required('tag', 64);
-            if (str_contains($name, ',')) {
-                fail(422, 'Tag names cannot contain commas.');
-            }
-            sql('INSERT INTO tags(name) VALUES (?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)', [$name]);
-            $tag = (int) db()->lastInsertId();
-            if (sql('INSERT IGNORE INTO track_tags VALUES (?,?)', [$id,$tag])->rowCount()) {
-                change($actor,$id,'tag_added',null,['tag'=>sql('SELECT name FROM tags WHERE id=?', [$tag])->fetchColumn()]);
-            }
+            assignTag($actor, $id, required('tag', 64));
             break;
         case 'remove_tag':
             $tag = identifier('tag_id');
@@ -238,4 +224,39 @@ function rateVersion(string $action, int $actor, int $track, int $version): void
     sql('INSERT INTO ratings VALUES (?,?,?,?) AS incoming ON DUPLICATE KEY UPDATE score=incoming.score,comment=incoming.comment',
         [$version,$actor,$score,$comment]);
     change($actor,$track,$old ? 'rating_edited' : 'rating_added',$version,['old'=>$old ?: null,'score'=>(int)$score,'comment'=>$comment]);
+}
+
+
+function uploadVersion(int $actor, int $track, ?int $master, string $key, ?int $parent, string $description): int
+{
+    if ($parent !== null) {
+        versionFor($track, $parent);
+    } elseif ($master !== null) {
+        fail(422, 'Select the parent version.');
+    }
+    $fork = $parent !== null && sql('SELECT 1 FROM versions WHERE parent_id=? LIMIT 1', [$parent])->fetchColumn();
+    $name = required('name', 160);
+    sql('INSERT INTO versions(track_id,parent_id,author,name,description,file_key) VALUES (?,?,?,?,?,?)',
+        [$track,$parent,$actor,$name,$description,$key]);
+    $version = (int) db()->lastInsertId();
+    change($actor,$track,'version_uploaded',$version,['name'=>$name,'parent'=>$parent]);
+    if ($fork) {
+        change($actor,$track,'fork_created',$version,['parent'=>$parent]);
+    }
+    if ($master === null || input('make_master', 1) === '1') {
+        setMaster($actor,$track,$master,$version);
+    }
+    return $version;
+}
+
+function assignTag(int $actor, int $track, string $name): void
+{
+    if (mb_strlen($name) > 64 || str_contains($name, ',')) {
+        fail(422, 'Use up to 64 characters per tag.');
+    }
+    sql('INSERT INTO tags(name) VALUES (?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)', [$name]);
+    $tag = (int) db()->lastInsertId();
+    if (sql('INSERT IGNORE INTO track_tags VALUES (?,?)', [$track,$tag])->rowCount()) {
+        change($actor,$track,'tag_added',null,['tag'=>sql('SELECT name FROM tags WHERE id=?', [$tag])->fetchColumn()]);
+    }
 }

@@ -131,7 +131,7 @@ Properties:
 - Collection of versions.
 - Current master version.
 
-Users can create, browse and edit tracks.
+Users can create, browse and edit tracks. New tracks start in a single-screen workspace with the first MP3, track metadata, an editable initial version name, an optional version description and optional tags. The filename suggests a title. A single transaction creates the track, the version and its master assignment. Legacy empty tracks remain supported.
 
 ## 6. Audio versions and forks
 
@@ -229,7 +229,7 @@ Support:
 - Real upload progress.
 - Clear success and error messages.
 - Uploading the first version of a new track.
-- Uploading descendants and forks.
+- Uploading descendants and forks, with an option to make the new version master in the same transaction.
 
 Target maximum file size: 1 GB, configurable.
 
@@ -319,23 +319,13 @@ Require confirmation for destructive actions.
 Application name: TDAHouse Labs.
 Interface language: English.
 
-Design direction:
-- Dark theme.
-- Minimalist music-production-tool aesthetic.
-- Compact, highly readable layout.
-- Desktop-first, responsive on mobile.
-- Audio playback is central.
-- Clear version hierarchy.
-- Minimal navigation.
-- No unnecessary animations or decorative effects.
+Use an off-white paper background, black rules and section strips, and restrained lime accents. Serve Barlow Condensed and IBM Plex Mono locally with their licenses. Optimize the layout for desktop resolutions from 1366×768 to 2560×1440.
 
-Main views:
-- Login.
-- Library.
-- Track detail and version tree.
-- Activity history.
-
-The application should feel like a practical creative workspace rather than a social network.
+- The library opens with track and version counts, a New Track action, visible filters and a dense catalog. Highlight the playing row and keep filtering and pagination when returning from a track.
+- The track workspace keeps upload, metadata, audio, ratings and recent activity visible. The right sidebar shows a connected version tree and its selected-version inspector. The selection defaults to the master, updates the upload parent and can change independently of playback. Deleted nodes retain their relationships.
+- The first-MP3 workspace allows file drop, filename-based title suggestion, optional tags and a single creation submission.
+- Use one persistent audio element with custom play/pause, elapsed and total time, a seekable timeline, volume and download. Display duration when available from playback metadata.
+- Use the same typography, controls and colors across the sign-in screen, library, track view and activity log.
 
 ## 16. Security
 

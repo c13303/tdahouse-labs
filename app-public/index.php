@@ -16,18 +16,20 @@ header('Cache-Control: no-store');
 </head>
 <body>
 <header class="top">
-    <a class="brand" href="#library"><span class="mark" aria-hidden="true">▥</span>TDAHouse <strong>Labs</strong></a>
+    <a class="brand" href="#library"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>TDAHouse <strong>Labs</strong></a>
     <nav id="nav" aria-label="Main navigation" hidden>
-        <a href="#library">Library</a><a href="#activity">Activity</a>
-        <span id="identity"></span><button id="logout" type="button">Sign out</button>
+        <a id="library-nav" href="#library">Library</a><a href="#activity">Activity</a>
+        <form id="global-search" role="search"><input id="search" type="search" aria-label="Search library" placeholder="Search tracks, versions, tags…" maxlength="200"><kbd aria-hidden="true">[/]</kbd></form>
+        <span id="identity"></span>
+        <button id="logout" type="button">Sign out</button>
     </nav>
 </header>
 <main id="view" tabindex="-1"></main>
 <p id="notice" role="status" hidden></p>
 <footer id="player" hidden>
     <div class="playing"><strong id="playing-title"></strong><span id="playing-version"></span></div>
-    <audio id="audio" controls preload="metadata"></audio>
-    <a id="download">Download MP3</a>
+    <audio id="audio" preload="metadata"></audio>
+    <div id="footer-transport"></div>
 </footer>
 </body>
 </html>

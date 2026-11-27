@@ -1,5 +1,7 @@
-import { h, button, link, date, field, text, area, select, badge, rating, panel } from './ui.js';
-import { trackView } from './track.js';
+import { h, button, link, date, field, text, select, badge, rating } from './ui.js';
+import { trackView, createView } from './track.js';
+import { events } from './events.js';
+import { player } from './player.js';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -7,11 +9,15 @@ const audio = $('audio');
 let session;
 let playing;
 let revision = 0;
+let workspace;
 let libraryHash = '#library';
 
+let noticeTimer;
 function notice(message) {
+    clearTimeout(noticeTimer);
     $('notice').textContent = message;
     $('notice').hidden = !message;
+    if (message) noticeTimer = setTimeout(() => notice(''), 2600);
 }
 
 function stopAudio() {
@@ -20,6 +26,7 @@ function stopAudio() {
     audio.load();
     $('player').hidden = true;
     playing = null;
+    transport.sync();
 }
 
 const endpoint = (action, params = {}) => 'api.php?' + new URLSearchParams({ ...params, action });
@@ -43,14 +50,15 @@ async function request(action, params, form) {
     } : {}));
 }
 
-function upload(form, progress) {
+function upload(action, form, progress, percent) {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', endpoint('upload'));
+        xhr.open('POST', endpoint(action));
         xhr.setRequestHeader('X-CSRF-Token', session.csrf);
         xhr.upload.addEventListener('progress', event => {
             if (event.lengthComputable) {
                 progress.value = event.loaded / event.total;
+                percent.textContent = Math.round(progress.value * 100) + '%';
                 progress.setAttribute('aria-label', 'Upload ' + Math.round(progress.value * 100) + '%');
             }
         });
@@ -63,48 +71,57 @@ function upload(form, progress) {
 }
 
 function form(action, label, controls, done = () => render(), options = {}) {
-    const submit = h('button', { type: 'submit', class: options.danger ? 'danger' : 'primary' }, label);
+    const uploading = ['upload', 'create_with_audio'].includes(action);
+    const submit = h('button', { type: 'submit', 'aria-label': options.submitLabel, class: options.danger ? 'danger' : 'primary' }, label);
     const error = h('p', { class: 'error', role: 'alert', hidden: true });
     const progress = h('progress', { max: 1, 'aria-label': 'Upload progress', hidden: true });
-    return h('form', { class: options.inline ? 'inline' : 'form', onsubmit: async event => {
+    const percent = h('output', {}, '0%');
+    const progressLine = h('div', { class: 'upload-progress', hidden: true }, progress, percent);
+    return h('form', { class: options.className || (options.inline ? 'inline' : 'form'), onsubmit: async event => {
         event.preventDefault();
         if (options.confirm && !window.confirm(options.confirm)) return;
         const data = new FormData(event.currentTarget);
         if (options.confirm) data.set('confirm', '1');
         error.hidden = true;
         submit.disabled = true;
-        progress.hidden = action !== 'upload';
+        progressLine.hidden = !uploading;
+        progress.hidden = false;
+        percent.textContent = '0%';
         progress.removeAttribute('value');
         notice('');
         try {
-            if (action === 'upload' && data.get('audio').size > session.max_bytes) {
+            if (uploading && data.get('audio').size > session.max_bytes) {
                 throw new Error('The file exceeds the configured upload limit.');
             }
-            const result = action === 'upload' ? await upload(data, progress) : await request(action, {}, data);
+            const result = uploading ? await upload(action, data, progress, percent) : await request(action, {}, data);
             if (action === 'delete_track' && String(result.track) === playing?.track
                 || action === 'delete_version' && data.get('version') === playing?.version) stopAudio();
-            if (action !== 'login') notice(action === 'upload' ? 'Version uploaded.' : 'Changes saved.');
+            if (action !== 'login') notice(uploading ? 'Upload complete.' : 'Changes saved.');
             await done(result);
         } catch (e) {
             error.textContent = e.message;
             error.hidden = false;
         } finally {
             submit.disabled = false;
-            progress.hidden = true;
+            progressLine.hidden = true;
         }
-    } }, controls, submit, progress, error);
+    } }, controls, submit, progressLine, error);
 }
 
-function play(track, version, title, name) {
+function play(track, version, title, name, toggle = false) {
     const id = String(version);
     if (playing?.version !== id) {
         playing = { track: String(track), version: id };
         audio.src = endpoint('audio', { version });
         $('playing-title').textContent = title;
         $('playing-version').textContent = name;
-        $('download').href = endpoint('audio', { version, download: 1 });
         $('player').hidden = false;
     }
+    else if (toggle && !audio.paused) {
+        audio.pause();
+        return;
+    }
+    transport.sync();
     audio.play().catch(() => notice('The audio could not be played.'));
 }
 
@@ -139,53 +156,63 @@ async function library(query) {
     };
     const [data, authors] = await Promise.all([request('library', Object.fromEntries(query)), request('authors')]);
     const value = key => query.get(key) || '';
-    const filters = h('form', { class: 'filters panel', onsubmit: event => {
+    const filters = h('form', { class: 'filters', onsubmit: event => {
         event.preventDefault();
         const params = new URLSearchParams({ mode });
         for (const [key, val] of new FormData(event.currentTarget)) if (val) params.set(key, val);
         location.hash = '#library?' + params;
     } },
-    field('Search', text('q', value('q'), { type: 'search', maxlength: 200, placeholder: 'Track or version' })),
+    h('div', { class: 'filter-fields' }, field('Search', text('q', value('q'), { type: 'search', maxlength: 200, placeholder: 'Track or version' })),
     field('Author', select('author', [['','All authors'], ...authors.rows.map(name => [name,name])], value('author'))),
     field('Tags', text('tags', value('tags'), { maxlength: 512, placeholder: 'Comma-separated tags' })),
     field('From', text('after', value('after'), { type: 'date' })),
     field('Through', text('before', value('before'), { type: 'date' })),
-    field('Minimum rating', select('rating', [['','Any rating'], ...[1,2,3,4,5].map(n => [n,n + ' / 5'])], value('rating'))),
-    field('Sort', select('sort', [['','Newest'],['oldest','Oldest'],['rating','Highest rated'],['author','Author'],['title','Title'],['tags','Tags']], value('sort'))),
+    field('Min. rating', select('rating', [['','Any rating'], ...[1,2,3,4,5].map(n => [n,n + ' / 5'])], value('rating')))),
+    h('div', { class: 'filter-actions' }, field('Sort', select('sort', [['','Newest'],['oldest','Oldest'],['rating','Highest rated'],['author','Author'],['title','Title'],['tags','Tags']], value('sort'))),
     h('label', { class: 'check' }, text('master','1',{ type: 'checkbox', checked: value('master') === '1' }), 'Master only'),
-    h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library?mode=' + mode));
-    const create = panel('New track', form('create_track', 'Create track', [
-        field('Title', text('title', '', { required: true, maxlength: 160 })),
-        field('Description', area('description')),
-    ], result => { location.hash = '#track/' + result.track; }));
-    const rows = data.rows.map(row => h('tr', {},
-        h('td', {}, row.version_id && button('Play', () => play(row.track_id,row.version_id,row.title,row.name), 'play')),
-        h('td', {}, link(row.title, '#track/' + row.track_id), h('div', { class: 'muted' }, row.name || 'No versions'),
-            row.version_id && row.master_id === row.version_id && badge('Master', 'master')),
-        h('td', {}, row.username || '—'), h('td', {}, date(row.created_at)),
-        h('td', {}, row.tags.map(tag => badge(tag.name))), h('td', {}, rating(row.average,row.votes))));
-    return h('section', {},
-        h('div', { class: 'heading' }, h('h1', {}, 'Library'), h('div', { class: 'tabs' },
-            h('a', { href: toMode('tracks'), 'aria-current': mode === 'tracks' ? 'page' : null }, 'Tracks'),
-            h('a', { href: toMode('versions'), 'aria-current': mode === 'versions' ? 'page' : null }, 'Versions'))),
-        create, filters,
+    h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library?mode=' + mode)));
+    const sortable = (label, sort, alternate = '') => {
+        const next = new URLSearchParams(query);
+        const selected = value('sort') === sort;
+        if (selected && !alternate) next.delete('sort');
+        else next.set('sort', selected ? alternate : sort);
+        next.delete('page');
+        return h('a', { href: '#library?' + next, 'aria-label': 'Sort by ' + label.toLowerCase() },
+            label, h('span', { 'aria-hidden': 'true' }, ' ↕'));
+    };
+    const inTracks = mode === 'tracks';
+    const rows = data.rows.map(row => h('tr', { 'data-version': row.version_id },
+        h('td', { class: 'catalog-play' }, row.version_id &&
+            h('button', { class: 'play', type: 'button', 'data-row-play': true, 'aria-label': 'Play ' + row.title,
+                onclick: () => play(row.track_id, row.version_id, row.title, row.name, true) }, '▶')),
+        h('td', {}, h('div', { class: 'catalog-title' }, link(row.title, '#track/' + row.track_id),
+            row.version_id && row.master_id === row.version_id && badge('Master', 'master'),
+            inTracks && row.track_description && h('span', { class: 'catalog-description', title: row.track_description }, row.track_description)),
+            !inTracks && h('div', { class: 'muted' }, row.name)),
+        h('td', {}, row.username || '—'), inTracks && h('td', {}, row.version_count),
+        h('td', {}, date(inTracks ? row.updated_at : row.created_at)),
+        h('td', {}, row.tags.map(tag => badge(tag.name))),
+        h('td', {}, row.votes ? '★ ' + Number(row.average).toFixed(1) + ' (' + row.votes + ')' : '—')));
+    const total = new Intl.NumberFormat();
+    return h('section', { class: 'catalog' },
+        h('div', { class: 'heading' },
+            h('div', { class: 'catalog-heading' }, h('h1', {}, 'Library'),
+                h('div', { class: 'catalog-counts' }, h('div', {}, '// ' + total.format(data.totals.tracks) + ' tracks'),
+                    h('div', {}, '// ' + total.format(data.totals.versions) + ' versions'))),
+            h('div', { class: 'catalog-tools' },
+                h('a', { href: '#new', class: 'primary new-track' }, h('span', { 'aria-hidden': 'true' }, '+ '), 'New track'),
+                h('div', { class: 'tabs' },
+                    h('a', { href: toMode('tracks'), 'aria-current': inTracks ? 'page' : null }, 'Tracks'),
+                    h('a', { href: toMode('versions'), 'aria-current': !inTracks ? 'page' : null }, 'Versions')))),
+        filters,
         rows.length ? h('div', { class: 'table-wrap' }, h('table', {},
-            h('thead', {}, h('tr', {}, ['Playback','Track / Version','Author','Uploaded','Tags','Rating'].map(label => h('th', { scope: 'col' }, label)))),
+            h('thead', {}, h('tr', {}, [
+                h('span', { 'aria-label': 'Playback' }, '▶'), sortable(inTracks ? 'Track' : 'Track / Version', 'title'),
+                sortable('Author', 'author'), inTracks ? 'Versions' : null,
+                sortable(inTracks ? 'Last activity' : 'Uploaded', 'oldest'), 'Tags', sortable('Rating', 'rating'),
+            ].filter(Boolean).map(label => h('th', { scope: 'col' }, label)))),
             h('tbody', {}, rows))) : h('p', { class: 'empty' }, 'No matching ' + mode + '.'),
         pagination(data, '#library', query));
-}
-
-const actionLabels = {
-    track_created: 'Created track', track_edited: 'Edited track', version_uploaded: 'Uploaded version',
-    fork_created: 'Created fork', version_edited: 'Edited version', master_changed: 'Changed master',
-    rating_added: 'Added rating', rating_edited: 'Edited rating', rating_deleted: 'Deleted rating',
-    tag_added: 'Assigned tag', tag_removed: 'Removed tag', version_deleted: 'Deleted version', track_deleted: 'Deleted track',
-};
-
-function detailValue(value) {
-    if (Array.isArray(value)) return value.map(detailValue).join(' → ');
-    if (value && typeof value === 'object') return Object.entries(value).map(([key, val]) => key + ' ' + detailValue(val)).join(', ');
-    return value === null || value === '' ? '—' : String(value);
 }
 
 async function activity(track, query) {
@@ -193,14 +220,28 @@ async function activity(track, query) {
     const data = await request('activity', { ...Object.fromEntries(query), track });
     return h('section', {}, h('div', { class: 'heading' }, h('h1', {}, track ? 'Track activity' : 'Activity'),
         track && link('Back to track', '#track/' + track)),
-    data.rows.length ? h('ol', { class: 'events' }, data.rows.map(row => h('li', { class: 'panel' },
-        h('strong', {}, actionLabels[row.action] || row.action),
-        h('div', {}, row.username, ' · ', Number(row.track_deleted) ? row.title : link(row.title, '#track/' + row.track_id),
-            row.version_name && ' · ' + row.version_name),
-        h('time', { class: 'muted' }, date(row.created_at)),
-        h('dl', {}, Object.entries(JSON.parse(row.details)).map(([key,val]) => [h('dt', {}, key),h('dd', {}, detailValue(val))])))))
-        : h('p', { class: 'empty' }, 'No activity yet.'), pagination(data, hash, query));
+    events(data.rows), pagination(data, hash, query));
 }
+
+const transport = player(audio, () => playing, play,
+    version => endpoint('audio', { version, download: 1 }));
+$('footer-transport').append(transport.controls(() => playing));
+function syncCatalog() {
+    for (const row of view.querySelectorAll('tr[data-version]')) {
+        const active = row.dataset.version === playing?.version && !audio.paused;
+        row.toggleAttribute('data-playing', active);
+        const control = row.querySelector('[data-row-play]');
+        if (control) {
+            control.textContent = active ? 'Ⅱ' : '▶';
+            control.setAttribute('aria-label', (active ? 'Pause ' : 'Play ') + row.querySelector('a').textContent);
+        }
+    }
+}
+for (const event of ['play', 'pause', 'ended', 'emptied']) audio.addEventListener(event, syncCatalog);
+const context = () => ({
+    user: session.user, maxBytes: session.max_bytes, form, request, libraryHash,
+    player: transport, render, download: version => endpoint('audio', { version, download: 1 }),
+});
 
 async function render() {
     const requestId = ++revision;
@@ -210,24 +251,54 @@ async function render() {
     $('nav').hidden = !session?.user;
     $('identity').textContent = session?.user?.username || '';
     for (const item of $('nav').querySelectorAll('a')) {
-        item.toggleAttribute('data-active', item.hash === (page === 'activity' ? '#activity' : '#library'));
+        item.toggleAttribute('data-active', item.hash.split('?')[0] === (page === 'activity' ? '#activity' : '#library'));
     }
+    if (page !== 'track' || workspace?.id !== id || !session?.user) workspace = null;
     try {
         let content;
         if (!session?.user) content = signIn();
-        else if (page === 'track') content = trackView(await request('track', { track: id }), {
-            user: session.user, maxBytes: session.max_bytes, form, play, request, render, libraryHash,
-        });
+        else if (page === 'track') {
+            const data = await request('track', { track: id });
+            if (requestId !== revision) return;
+            if (workspace?.id === id) {
+                workspace.update(data);
+                return;
+            }
+            workspace = trackView(data, context());
+            content = workspace.element;
+        } else if (page === 'new') content = createView(context());
         else if (page === 'activity') content = await activity(id, query);
         else {
             libraryHash = '#library' + (search ? '?' + search : '');
+            $('library-nav').href = libraryHash;
+            $('search').value = query.get('q') || '';
             content = await library(query);
         }
-        if (requestId === revision) view.replaceChildren(content);
+        if (requestId === revision) {
+            view.replaceChildren(content);
+            transport.sync();
+            syncCatalog();
+        }
     } catch (error) {
         if (requestId === revision) view.replaceChildren(h('p', { class: 'error', role: 'alert' }, error.message));
     }
 }
+
+document.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || !session?.user
+        || event.target.closest('input, textarea, select, [contenteditable]')) return;
+    event.preventDefault();
+    $('search').focus();
+});
+$('global-search').addEventListener('submit', event => {
+    event.preventDefault();
+    const query = new URLSearchParams(libraryHash.split('?')[1]);
+    query.delete('page');
+    const term = $('search').value.trim();
+    if (term) query.set('q', term);
+    else query.delete('q');
+    location.hash = '#library?' + query;
+});
 
 $('logout').addEventListener('click', async () => {
     try {
@@ -235,7 +306,9 @@ $('logout').addEventListener('click', async () => {
         stopAudio();
         session = await request('session');
         notice('');
-        location.hash = '#library';
+        libraryHash = '#library';
+        $('library-nav').href = libraryHash;
+        location.hash = libraryHash;
         render();
     } catch (error) {
         notice(error.message);

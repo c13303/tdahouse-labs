@@ -49,7 +49,7 @@ try {
             return;
         }
         session_write_close();
-        if ($action === 'upload' && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        if (in_array($action, ['upload', 'create_with_audio'], true) && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
             fail(413, 'The upload exceeds the PHP request limit.');
         }
         jsonResponse(mutate($action, $user));

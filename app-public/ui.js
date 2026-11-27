@@ -21,4 +21,5 @@ export const select = (name, items, selected = '') => h('select', { name },
 export const hiddenFields = values => Object.entries(values).map(([name, value]) => text(name, value, { type: 'hidden' }));
 export const badge = (label, className = '') => h('span', { class: 'badge ' + className }, label);
 export const rating = (average, votes) => votes ? Number(average).toFixed(1) + ' / 5 · ' + votes : 'Unrated';
-export const panel = (label, content) => h('details', { class: 'panel' }, h('summary', {}, label), content);
+export const panel = (label, content, className = '') => h('section', { class: 'panel ' + className },
+    h('h2', { class: 'strip' }, label), h('div', { class: 'panel-body' }, content));

@@ -21,7 +21,9 @@ If the credentials file is replaced, reapply its ACL. Keep Codex credentials out
 ```sh
 cd /var/www/tdahouse-labs
 php cli/migrate.php
-install -m 0640 app-public/* public/
+install -d -m 2750 public/fonts
+install -m 0640 app-public/fonts/* public/fonts/
+install -m 0640 app-public/*.js app-public/*.css app-public/*.php public/
 ```
 
 Verify the HTTPS login page and an authenticated upload, streaming request and Range response. The original Online page is archived at `storage/deployment/index.html` on the deployment host.

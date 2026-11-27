@@ -68,18 +68,29 @@ def integration(options):
     for client, name in zip([creator, contributor, administrator], options.users):
         client.login(name, getpass.getpass(f'Password for {name}: '))
     title = 'Integration ' + uuid.uuid4().hex
-    track = creator.call('create_track', form={'title': title})[0]['track']
+    creator.call('create_with_audio', form={'title': title, 'name': 'Invalid'}, audio=b'not an MP3', status=422)
+    assert not creator.call('library', query={'q': title})[0]['rows']
+    creator.call('create_with_audio', form={'title': title, 'name': 'Invalid', 'tags': 'X' * 65}, audio=original, status=422)
+    assert not creator.call('library', query={'q': title})[0]['rows']
+    created = creator.call('create_with_audio', form={
+        'title': title, 'name': 'Root', 'description': 'Track description',
+        'version_description': 'Version description', 'tags': 'initial',
+    }, audio=original)[0]
+    track = created['track']
     base = {'track': track}
-    creator.call('edit_track', form=base | {'title': title, 'description': '<script>text</script>'})
-    creator.call('upload', form=base | {'name': 'Invalid'}, audio=b'not an MP3', status=422)
-    creator.call('upload', form=base | {'name': 'Root'}, audio=original)
     tree = creator.call('track', query=base)[0]
     root = tree['versions'][0]['id']
-    assert tree['track']['master_id'] == root
+    assert tree['track']['master_id'] == root == created['version']
+    assert tree['versions'][0]['description'] == 'Version description'
+    assert tree['track']['description'] == 'Track description'
+    assert tree['tags'][0]['name'] == 'initial'
+    assert tree['recent']
+    creator.call('edit_track', form=base | {'title': title, 'description': '<script>text</script>'})
     contributor.call('upload', form=base | {'name': 'Child', 'parent': root}, audio=original)
-    creator.call('upload', form=base | {'name': 'Fork', 'parent': root}, audio=original)
+    fork = creator.call('upload', form=base | {'name': 'Fork', 'parent': root, 'make_master': 1}, audio=original)[0]
     tree = creator.call('track', query=base)[0]
     assert [n['parent_id'] for n in tree['versions']] == [None, root, root]
+    assert tree['track']['master_id'] == fork['version'] == tree['versions'][2]['id']
     child = tree['versions'][1]['id']
     target = base | {'version': child}
     contributor.call('edit_version', form=target | {'name': 'Updated'})
@@ -87,7 +98,7 @@ def integration(options):
     creator.call('rate', form=target | {'score': 5, 'comment': 'Edited'})
     contributor.call('add_tag', form=base | {'tag': 'Integration test'})
     creator.call('add_tag', form=base | {'tag': 'integration test'})
-    assert len(creator.call('track', query=base)[0]['tags']) == 1
+    assert {tag['name'] for tag in creator.call('track', query=base)[0]['tags']} == {'initial', 'Integration test'}
     contributor.call('master', form=target)
     result = creator.call('library', query={
         'mode': 'versions', 'author': options.users[1], 'rating': 5, 'sort': 'rating',
@@ -122,17 +133,18 @@ def integration(options):
     creator.call('audio', query={'version': replacement}, status=401)
 
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--url', default='http://127.0.0.1:18081')
-parser.add_argument('--mp3')
-parser.add_argument('--users', nargs=3, metavar=('CREATOR', 'CONTRIBUTOR', 'ADMIN'))
-options = parser.parse_args()
-if urllib.parse.urlparse(options.url).hostname not in ('127.0.0.1', '::1', 'localhost'):
-    parser.error('Use a loopback development instance.')
-anonymous(options.url)
-print('Anonymous HTTP checks passed.')
-if options.mp3 and options.users:
-    integration(options)
-    print('Database-backed HTTP checks passed.')
-elif options.mp3 or options.users:
-    parser.error('--mp3 and --users are required together.')
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--url', default='http://127.0.0.1:18081')
+    parser.add_argument('--mp3')
+    parser.add_argument('--users', nargs=3, metavar=('CREATOR', 'CONTRIBUTOR', 'ADMIN'))
+    options = parser.parse_args()
+    if urllib.parse.urlparse(options.url).hostname not in ('127.0.0.1', '::1', 'localhost'):
+        parser.error('Use a loopback development instance.')
+    anonymous(options.url)
+    print('Anonymous HTTP checks passed.')
+    if options.mp3 and options.users:
+        integration(options)
+        print('Database-backed HTTP checks passed.')
+    elif options.mp3 or options.users:
+        parser.error('--mp3 and --users are required together.')
