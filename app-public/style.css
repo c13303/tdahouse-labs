@@ -271,7 +271,6 @@ td a { font-weight: 500; }
     white-space: nowrap;
 }
 .manage-versions:hover { background: var(--lime); }
-.catalog tr:is([data-playing], [data-expanded]) .master { border-color: var(--ink); }
 .catalog .review-status {
     background: var(--lime);
     border-color: var(--ink);

@@ -251,8 +251,6 @@ async function library(query, openTrack) {
             'aria-label': 'Play ' + row.title, hidden: !row.version_id,
             onclick: () => play(id, row.version_id, row.title, row.name, true) }, '▶');
         const controls = h('td', { class: 'catalog-play' });
-        const master = badge('Master', 'master');
-        master.hidden = !row.version_id || row.master_id !== row.version_id;
         const status = badge('Updated since your rating', 'review-status');
         status.hidden = !row.updated_since_rating;
         const activityCell = h('td', { class: 'catalog-date' }, date(row.updated_at));
@@ -270,7 +268,7 @@ async function library(query, openTrack) {
         const rowTags = h('td', {}, row.tags.map(tagLink));
         const entry = h('tr', { class: 'catalog-entry', 'data-version': row.version_id, 'data-title': row.title },
             controls,
-            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), master, status)),
+            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), status)),
             author, rowTags, activityCell, score,
             h('td', { class: 'catalog-discussion' }, indicator),
             h('td', { class: 'catalog-actions' }, manageVersions(id)));
@@ -307,7 +305,7 @@ async function library(query, openTrack) {
                 row.version_id = detail.version_id;
                 row.name = detail.name;
                 entry.dataset.version = detail.version_id ?? '';
-                playback.hidden = master.hidden = !detail.version_id;
+                playback.hidden = !detail.version_id;
                 status.hidden = !detail.updated_since_rating;
                 score.textContent = rating(detail.average, detail.votes);
                 author.textContent = detail.author;
