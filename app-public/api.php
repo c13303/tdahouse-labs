@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 ini_set('display_errors', '0');
-require __DIR__ . '/../src/bootstrap.php';
+require_once __DIR__ . '/../src/bootstrap.php';
 require ROOT . '/src/write.php';
 require ROOT . '/src/read.php';
 require ROOT . '/src/messages.php';
@@ -10,6 +10,9 @@ require ROOT . '/src/audio.php';
 require ROOT . '/src/artwork.php';
 require ROOT . '/src/roles.php';
 require ROOT . '/src/auth.php';
+require ROOT . '/src/video.php';
+require ROOT . '/src/video-cleanup.php';
+require ROOT . '/src/homepage-player.php';
 
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
@@ -24,9 +27,21 @@ function jsonResponse(array $data, int $status = 200): void
 }
 
 try {
-    startSession();
     $method = $_SERVER['REQUEST_METHOD'];
     $action = input('action', 40, true, $_GET);
+    if ($method === 'GET' && $action === 'homepage_player_config') {
+        jsonResponse(homepagePlayerSettings());
+        return;
+    }
+    if ($method === 'GET' && $action === 'homepage_playlist') {
+        jsonResponse(homepagePlaylist());
+        return;
+    }
+    if (in_array($method, ['GET', 'HEAD'], true) && in_array($action, ['homepage_audio', 'homepage_artwork'], true)) {
+        streamHomepageMedia($action);
+        return;
+    }
+    startSession();
     if ($method === 'POST') {
         verifyCsrf();
         if ($action === 'login') {
@@ -71,6 +86,18 @@ try {
         if (in_array($action, ['upload', 'create_with_audio', 'set_artwork'], true) && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
             fail(413, 'The upload exceeds the PHP request limit.');
         }
+        if ($action === 'save_homepage_player_settings') {
+            jsonResponse(homepagePlayerSettings($user, true));
+            return;
+        }
+        if ($action === 'queue_video' || $action === 'save_video_settings') {
+            jsonResponse($action === 'queue_video' ? queueVideo($user) : videoSettings($user, true));
+            return;
+        }
+        if ($action === 'purge_videos') {
+            jsonResponse(purgeVideos($user));
+            return;
+        }
         jsonResponse(mutate($action, $user));
         return;
     }
@@ -87,10 +114,21 @@ try {
         return;
     }
     session_write_close();
+    if ($action === 'video_download' && in_array($method, ['GET','HEAD'], true)) {
+        downloadVideo($user);
+        return;
+    }
     if ($method !== 'GET') {
         fail(405, 'Method not allowed.');
     }
+    if (in_array($action, ['library','track','video_exports','video_settings'], true)) {
+        maybeCleanupVideos();
+    }
     jsonResponse(match ($action) {
+        'video_range' => videoRangeInfo($user),
+        'video_exports' => listVideos($user),
+        'video_settings' => videoSettings($user),
+        'homepage_player_settings' => homepagePlayerSettings($user),
         'admin_users' => editableAccounts($user),
         'library' => library((int) $user['id']),
         'library_target' => library((int) $user['id'], identifier('track', $_GET)),

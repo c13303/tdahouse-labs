@@ -67,3 +67,76 @@ tar -C storage -czf storage/backups/audio.tar.gz audio
 Copy verified backups to private off-host storage. Restore into a separate database and audio directory first and compare representative downloads with the originals. Keep a protected copy of the deployment configuration through your secret management process. Sessions can be recreated by sign-in after a restore.
 
 Monitor free space and access-controlled PHP logs. The database marks deletions before the application removes original files. A worker interruption or ambiguous commit can leave an unreferenced file. With writes paused and a verified backup, compare stored keys with live version rows before removing orphaned files. Keep historical rows and activity records. Rotate private logs and backups under the host's normal retention process.
+
+## Social media video exports
+
+The desktop Track Manage dialog provides draggable excerpt boundaries and
+audio preview. Track Manage queues exports in MySQL. Its panel polls for FFmpeg
+progress and lists selected-version and current-master exports. Downloads use
+the existing download permission and an authenticated endpoint. The export
+fingerprint includes the audio version, artwork identity, preset, time range,
+background color and render revision. Regenerating an export replaces the previous file for the same version,
+artwork and settings once the new video is complete.
+
+Migration `008.sql` creates the queue and initializes retention to three days.
+Admin can set a period from 1 to 30 days. The application computes availability
+from each file's completion time and the current setting. Cleanup permanently
+removes expired files, so a later retention increase can only extend files that
+still exist. Admin can use **Purge all videos** to delete all completed
+exports immediately. Queued and active jobs continue. Export limits are 30 minutes per video, ten pending jobs per track,
+and one active encoder across this host.
+
+The private directory defaults to `video` alongside the configured audio
+directory. On production that is `/var/www/tdahouse-labs/storage/video`. To
+recreate its targeted ACL, have an administrator run the following if the
+directory and ACL are missing. Use an equivalent ACL tool if `setfacl` is absent.
+
+```sh
+sudo install -d -m 0700 -o tdahouse-agent -g tdahouse-agent /var/www/tdahouse-labs/storage/video
+sudo setfacl -m u:www-data:rwx /var/www/tdahouse-labs/storage/video
+sudo setfacl -m u:www-data:r-- /var/www/tdahouse-labs/src/video.php /var/www/tdahouse-labs/src/video-render.php /var/www/tdahouse-labs/src/video-cleanup.php
+```
+
+Enable the CLI worker from the existing cron daemon. An administrator can run
+`sudo crontab -u www-data -e` and add this line, preserving other entries.
+
+```cron
+* * * * * /usr/bin/nice -n 10 /usr/bin/php8.3 /var/www/tdahouse-labs/cli/video-worker.php
+```
+
+The worker runs as the same Unix identity as Apache so it can read existing
+mode-0600 audio and artwork. It also creates its output files with mode 0600.
+It prepares one high-resolution GD PNG, renders with bounded FFmpeg threads and
+an execution timeout, then atomically renames the MP4 before marking it
+available. The worker's filesystem lock prevents overlapping encodes and is
+inherited by FFmpeg to cover worker interruption. A later invocation marks an
+abandoned job failed so it can be retried. Failures go to CLI stderr, which cron
+can deliver through the host's configured cron logging or mail.
+
+Authenticated library, track and video settings or export reads can trigger
+cleanup at most once per hour. The read skips cleanup if the encoder holds its
+filesystem lock. Expired exports are unavailable immediately and the files
+are removed on a later qualifying read, along with abandoned scratch files
+and exports of deleted tracks or audio versions. Existing open download
+handles continue reading even when a file is removed.
+
+The panel enables generation after it sees a worker heartbeat from the last
+three minutes. For a local development instance, create its own private video
+directory and run the worker with the same `TDAHOUSE_TEST_CONFIG` as the app.
+
+## Public homepage player
+
+Migration `009.sql` keeps the player disabled by default and sets the minimum
+rating to `4.0`. An administrator can change both values under **Admin →
+Public homepage player**. Settings apply to subsequent requests. When enabled,
+the homepage queues up to 200 playable, rated current masters in most recently
+active order. A playlist with no eligible tracks shows the centered sign-in
+form.
+
+Public media responses use `Cache-Control: no-store` and recheck the enabled
+setting, the current master and its rating on every request, including Range
+requests. Previously delivered bytes can remain buffered in a listener's
+browser. The streaming endpoint serves the eligible MP3 inline and omits common ID3
+and APE tags. Visitors can retain the bytes they receive. Review source
+material for sensitive content before enabling public playback. The private audio, artwork and download
+endpoints still require sign-in.

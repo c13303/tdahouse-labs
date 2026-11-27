@@ -1,0 +1,84 @@
+.homepage-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 28rem);
+    gap: clamp(1rem, 3vw, 4rem);
+    align-items: start;
+}
+.homepage-layout .login { margin: clamp(1rem, 4vh, 3rem) 0 0; justify-self: end; }
+.homepage-player {
+    --record-size: min(100%, 460px);
+    --pitch-width: 5.65rem;
+    --deck-gap: clamp(.65rem, 2vw, 2rem);
+    width: min(100%, 610px);
+    justify-self: center;
+    margin-top: clamp(2rem, 6vh, 5rem);
+    display: grid;
+    gap: 1.2rem;
+}
+.homepage-deck {
+    display: grid;
+    grid-template-columns: minmax(0, 460px) var(--pitch-width);
+    justify-content: center;
+    align-items: center;
+    gap: var(--deck-gap);
+}
+.homepage-vinyl .record { position: relative; inset: auto; }
+.homepage-vinyl[data-spinning] .record { animation-play-state: running; }
+.homepage-pitch {
+    align-self: stretch;
+    max-height: 300px;
+    margin-block: auto;
+    height: 76%;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    justify-items: start;
+    align-items: center;
+    gap: .35rem;
+    font-size: .85rem;
+}
+.homepage-pitch label { font: 700 1.3rem/1 var(--display); text-transform: uppercase; }
+.homepage-pitch-slider {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 26px minmax(3.25rem, max-content);
+    align-items: center;
+    gap: .2rem;
+}
+.homepage-pitch input {
+    writing-mode: vertical-lr;
+    direction: rtl;
+    width: 26px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    accent-color: var(--ink);
+    cursor: ns-resize;
+}
+.homepage-track-title {
+    padding-inline-end: calc(var(--pitch-width) + var(--deck-gap));
+    text-align: center;
+    font-size: clamp(2rem, 3.5vw, 3.2rem);
+}
+.homepage-player .transport {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+    gap: clamp(.25rem, 1vw, .8rem);
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+}
+.homepage-player .transport button { text-transform: uppercase; }
+.homepage-player .transport .play { background: var(--lime); min-width: 6ch; }
+.homepage-player .transport input { width: 100%; margin: 0; padding-inline: 0; }
+
+@media (max-width: 950px) {
+    .homepage-layout { grid-template-columns: minmax(0, 1fr); }
+    .homepage-layout .login { justify-self: center; }
+}
+@media (max-width: 480px) {
+    .homepage-player { margin-top: 1.3rem; gap: .75rem; }
+    .homepage-player .transport { font-size: .8rem; }
+    .homepage-player .transport button { padding-inline: .32rem; }
+    .homepage-pitch-slider { grid-template-columns: 24px 3.25rem; }
+}

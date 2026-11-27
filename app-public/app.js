@@ -1,17 +1,20 @@
-import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref, tagInput } from './ui.js';
+import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref, tagInput, panel } from './ui.js';
 import { trackView, createView } from './track.js';
 import { events } from './events.js';
 import { discussionView } from './discussion.js';
 import { notificationCenter } from './notifications.js';
 import { mobileApp, mobileViewport } from './mobile.js';
-import { player } from './player.js';
+import { player, recordArtwork, bindRecordPlayback } from './player.js';
+import { publicHomepagePlayer } from './homepage-player.js';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
 const audio = $('audio');
 const vinyl = $('vinyl');
-const vinylImage = vinyl.querySelector('img');
+const showVinylArtwork = recordArtwork(vinyl);
+bindRecordPlayback(audio, vinyl);
 let session;
+let homepage;
 let playing;
 let revision = 0;
 let workspace;
@@ -31,8 +34,7 @@ function stopAudio() {
     audio.load();
     $('player').hidden = true;
     playing = null;
-    vinylImage.hidden = true;
-    vinylImage.removeAttribute('src');
+    showVinylArtwork(null);
     vinyl.removeAttribute('data-spinning');
     transport.sync();
 }
@@ -41,19 +43,8 @@ const endpoint = (action, params = {}) => 'api.php?' + new URLSearchParams({ ...
 const artworkUrl = (track, revision) => endpoint('artwork', { track, ...(revision && { revision }) });
 
 function loadVinyl(track, artwork) {
-    vinylImage.hidden = true;
-    if (artwork === null) vinylImage.removeAttribute('src');
-    else vinylImage.src = artworkUrl(track, artwork);
+    showVinylArtwork(artwork === null ? null : artworkUrl(track, artwork));
 }
-vinylImage.addEventListener('load', () => { vinylImage.hidden = !vinylImage.naturalWidth; });
-vinylImage.addEventListener('error', () => { vinylImage.hidden = true; });
-const spinVinyl = () => vinyl.toggleAttribute('data-spinning', !audio.paused && !audio.ended && audio.readyState >= 3);
-audio.addEventListener('playing', spinVinyl);
-audio.addEventListener('seeked', spinVinyl);
-for (const event of ['pause', 'waiting', 'seeking', 'ended', 'emptied', 'error']) {
-    audio.addEventListener(event, () => vinyl.removeAttribute('data-spinning'));
-}
-
 
 async function response(res) {
     const body = await res.json().catch(() => ({}));
@@ -180,7 +171,33 @@ function can(permission) {
 }
 
 async function adminView() {
-    const { rows } = await request('admin_users');
+    const [{ rows }, video, homepageSettings] = await Promise.all([
+        request('admin_users'), request('video_settings'), request('homepage_player_settings'),
+    ]);
+    const homepageForm = form('save_homepage_player_settings', 'Save homepage player', [
+        h('label', { class: 'check' }, text('enabled', '1', { type: 'checkbox', checked: homepageSettings.enabled }),
+            'Allow player on homepage'),
+        field('Minimum rating', text('minimum_rating', homepageSettings.minimum_rating,
+            { type: 'number', min: 0, max: 5, step: 0.1, required: true })),
+    ], () => notice('Homepage player settings saved.'));
+    const storage = h('p', { class: 'meta', role: 'status' });
+    const showStorage = ({count, bytes}) => {
+        storage.textContent = count + (count === 1 ? ' video · ' : ' videos · ') +
+            (bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' MiB';
+    };
+    showStorage(video);
+    const retention = form('save_video_settings', 'Save retention', [
+        field('Video retention (days)', text('days', video.days, { type: 'number', min: 1, max: 30, step: 1, required: true })),
+    ], result => {
+        showStorage(result);
+        notice('Video retention saved.');
+    });
+    const purge = form('purge_videos', 'Purge all videos', [], result => {
+        showStorage(result);
+        const count = result.purged;
+        notice(result.pending ? 'Video links removed. Remaining files will be retried during cleanup.'
+            : count ? count + (count === 1 ? ' video deleted.' : ' videos deleted.') : 'No generated videos to delete.');
+    }, { inline: true, danger: true, confirm: 'Permanently delete all completed video exports? Queued and running exports will continue.' });
     const credentials = h('div', { class: 'generated-account', 'aria-live': 'polite' });
     const roles = [['admin', 'Admin'], ['house', 'House'], ['editeur', 'Éditeur'], ['auditeur', 'Auditeur'], ['guest', 'Guest']];
     const role = select('role', [['', 'Choose a role'], ...roles]);
@@ -226,7 +243,9 @@ async function adminView() {
     return h('section', { class: 'admin-panel' },
         h('div', { class: 'panel' }, h('h1', { class: 'strip' }, 'Add a user'), h('div', { class: 'panel-body' }, create, credentials)),
         h('div', { class: 'panel' }, h('h2', { class: 'strip' }, 'Change a password'), h('div', { class: 'panel-body' }, reset)),
-        h('div', { class: 'panel' }, h('h2', { class: 'strip' }, 'User roles'), h('div', { class: 'panel-body' }, accounts)));
+        h('div', { class: 'panel' }, h('h2', { class: 'strip' }, 'User roles'), h('div', { class: 'panel-body' }, accounts)),
+        panel('Social media video export', [retention, storage, purge]),
+        panel('Public homepage player', homepageForm));
 }
 
 function pagination(data, hash, query) {
@@ -513,11 +532,11 @@ audio.addEventListener('ended', () => {
     } else if ($('autoplay').checked) adjacentPlayback().next?.click();
 });
 const context = () => ({
-    user: session.user, maxBytes: session.max_bytes, artworkMaxBytes: session.artwork_max_bytes, form, request, libraryHash,
+    user: session.user, maxBytes: session.max_bytes, artworkMaxBytes: session.artwork_max_bytes, form, request, libraryHash, can, endpoint,
     artworkUrl, artworkChanged: (track, artwork) => {
         if (playing?.track === String(track)) loadVinyl(track, artwork);
     },
-    player: transport, render, download: version => endpoint('audio', { version, download: 1 }),
+    player: transport, pausePlayback: () => audio.pause(), render, download: version => endpoint('audio', { version, download: 1 }),
 });
 
 const mobile = mobileApp({ request, artworkUrl, audio, current: () => playing, notice, render,
@@ -526,6 +545,10 @@ mobileViewport.addEventListener('change', render);
 
 async function render() {
     const requestId = ++revision;
+    if (session?.user && homepage) {
+        homepage.stop();
+        homepage = null;
+    }
     const [route, search = ''] = (location.hash.slice(1) || 'library').split('?');
     let [page, id = ''] = route.split('/');
     let query = new URLSearchParams(search);
@@ -551,7 +574,17 @@ async function render() {
         let loaded;
         let notificationView;
         if (!onMobile || page !== 'notifications' || !session?.user) notifications.present(onMobile);
-        if (!session?.user) content = signIn();
+        if (!session?.user) {
+            if (homepage) return;
+            const login = signIn();
+            const { tracks = [] } = await request('homepage_playlist').catch(() => ({}));
+            if (requestId !== revision) return;
+            if (tracks.length) {
+                const playback = publicHomepagePlayer(tracks, notice);
+                content = h('div', { class: 'homepage-layout' }, playback.element, login);
+                homepage = playback;
+            } else content = login;
+        }
         else if (onMobile) {
             if (page === 'now-playing') content = mobile.full;
             else if (page === 'notifications') content = notificationView = h('section', { class: 'mobile-notifications' });
@@ -593,6 +626,7 @@ async function render() {
         }
         if (requestId === revision) {
             view.replaceChildren(content);
+            homepage?.sync();
             if (onMobile && session?.user) {
                 if (notificationView) notifications.present(true, notificationView);
                 mobile.enter(page, libraryHash, loaded);

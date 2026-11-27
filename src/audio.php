@@ -36,39 +36,73 @@ function frameLength(string $data, int $offset): int
     return intdiv(($version === 3 ? 144000 : 72000) * $rates[$bitrate], $frequency) + (($header >> 9) & 1);
 }
 
+function mp3FrameStart($handle): ?int
+{
+    $head = fread($handle, 10);
+    $start = 0;
+    if ($head === false) {
+        return null;
+    }
+    if (strlen($head) === 10 && str_starts_with($head, 'ID3')) {
+        for ($i = 6; $i < 10; $i++) {
+            if (ord($head[$i]) > 127) {
+                return null;
+            }
+            $start = ($start << 7) | ord($head[$i]);
+        }
+        $start += 10 + (ord($head[3]) === 4 && (ord($head[5]) & 16) ? 10 : 0);
+    }
+    if (fseek($handle, $start) !== 0) {
+        return null;
+    }
+    $sample = fread($handle, 65536);
+    if ($sample === false) {
+        return null;
+    }
+    for ($i = 0, $limit = strlen($sample) - 4; $i < $limit; $i++) {
+        if ($sample[$i] !== "\xff") {
+            continue;
+        }
+        $first = frameLength($sample, $i);
+        $second = $first ? frameLength($sample, $i + $first) : 0;
+        if ($second && frameLength($sample, $i + $first + $second)) {
+            return $start + $i;
+        }
+    }
+    return null;
+}
+
 function validMp3(string $path): bool
 {
     $handle = fopen($path, 'rb');
     try {
-        $head = fread($handle, 10);
-        $start = 0;
-        if (strlen($head) === 10 && str_starts_with($head, 'ID3')) {
-            for ($i = 6; $i < 10; $i++) {
-                if (ord($head[$i]) > 127) {
-                    return false;
-                }
-                $start = ($start << 7) | ord($head[$i]);
-            }
-            $start += 10 + (ord($head[3]) === 4 && (ord($head[5]) & 16) ? 10 : 0);
-        }
-        if (fseek($handle, $start) !== 0) {
-            return false;
-        }
-        $sample = fread($handle, 65536);
-        for ($i = 0, $limit = strlen($sample) - 4; $i < $limit; $i++) {
-            if ($sample[$i] !== "\xff") {
-                continue;
-            }
-            $first = frameLength($sample, $i);
-            $second = $first ? frameLength($sample, $i + $first) : 0;
-            if ($second && frameLength($sample, $i + $first + $second)) {
-                return true;
-            }
-        }
-        return false;
+        return mp3FrameStart($handle) !== null;
     } finally {
         fclose($handle);
     }
+}
+
+// Exclude common trailing metadata tags from the public byte range.
+function publicMp3End($file, int $start, int $end): int
+{
+    if ($end - $start >= 128 && fseek($file, $end - 128) === 0 && fread($file, 3) === 'TAG') {
+        $end -= 128;
+        if ($end - $start >= 227 && fseek($file, $end - 227) === 0 && fread($file, 4) === 'TAG+') {
+            $end -= 227;
+        }
+    }
+    if ($end - $start >= 32 && fseek($file, $end - 32) === 0) {
+        $tag = fread($file, 32);
+        if ($tag !== false && strlen($tag) === 32 && str_starts_with($tag, 'APETAGEX')) {
+            $size = unpack('V', $tag, 12)[1];
+            $flags = unpack('V', $tag, 20)[1];
+            $size += ($flags & 0x80000000) ? 32 : 0;
+            if ($size >= 32 && $size <= $end - $start) {
+                $end -= $size;
+            }
+        }
+    }
+    return $end;
 }
 
 function storeUpload(): string
@@ -119,11 +153,27 @@ function streamAudio(int $id, bool $download): void
 {
     $row = sql('SELECT v.file_key,v.name FROM versions v JOIN tracks t ON t.id=v.track_id
         WHERE v.id=? AND v.deleted=0 AND t.deleted=0', [$id])->fetch();
-    if (!$row || !($file = @fopen(audioPath($row['file_key']), 'rb'))) {
+    session_write_close();
+    if (!$row) {
         fail(404, 'Audio not found.');
     }
-    session_write_close();
+    streamAudioFile($row['file_key'], $download ? $row['name'] : null);
+}
+
+function streamAudioFile(string $key, ?string $downloadName = null, bool $public = false): void
+{
+    if (!($file = @fopen(audioPath($key), 'rb'))) {
+        fail(404, 'Audio not found.');
+    }
     $size = fstat($file)['size'];
+    $offset = 0;
+    if ($public) {
+        $offset = mp3FrameStart($file);
+        if ($offset === null || ($size = publicMp3End($file, $offset, $size) - $offset) <= 0) {
+            fclose($file);
+            fail(404, 'Audio not found.');
+        }
+    }
     $start = 0;
     $end = $size - 1;
     header('Accept-Ranges: bytes');
@@ -155,11 +205,11 @@ function streamAudio(int $id, bool $download): void
     $length = $end - $start + 1;
     header('Content-Type: audio/mpeg');
     header('Content-Length: ' . $length);
-    if ($download) {
-        header("Content-Disposition: attachment; filename=\"audio.mp3\"; filename*=UTF-8''" . rawurlencode($row['name'] . '.mp3'));
+    if ($downloadName !== null) {
+        header("Content-Disposition: attachment; filename=\"audio.mp3\"; filename*=UTF-8''" . rawurlencode($downloadName . '.mp3'));
     }
     if ($_SERVER['REQUEST_METHOD'] !== 'HEAD') {
-        fseek($file, $start);
+        fseek($file, $offset + $start);
         while ($length > 0 && !connection_aborted()) {
             $chunk = fread($file, min($length, 131072));
             if ($chunk === false || $chunk === '') {

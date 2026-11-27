@@ -82,6 +82,11 @@ function streamArtwork(int $track): void
     if (!$file) {
         fail(404, 'Artwork not found.');
     }
+    sendArtworkFile($file);
+}
+
+function sendArtworkFile($file): void
+{
     header('Content-Type: image/webp');
     header('Content-Length: ' . fstat($file)['size']);
     if ($_SERVER['REQUEST_METHOD'] !== 'HEAD') {

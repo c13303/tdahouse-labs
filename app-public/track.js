@@ -1,5 +1,6 @@
 import { h, button, link, date, field, text, area, select, hiddenFields, badge, panel, libraryTagHref, tagInput } from './ui.js';
 import { events } from './events.js';
+import { videoExportPanel } from './video.js';
 import { artworkPicker } from './artwork.js';
 
 function filePicker(maxBytes, suggest = () => {}) {
@@ -193,6 +194,7 @@ export function trackView(initial, ctx) {
     const removeTrack = ctx.form('delete_track', 'Delete track', hiddenFields({ track: trackId }),
         () => { location.hash = ctx.libraryHash; }, { inline: true, danger: true, confirm: 'Delete this track and all its audio files?' });
 
+    const videos = ctx.can('download') && videoExportPanel(trackId, ctx);
     const element = h('section', { class: 'workspace' },
         h('div', { class: 'main-workspace' },
             h('div', { class: 'actions breadcrumbs' }, link('Back to library', ctx.libraryHash), link('Track activity', trackLink)),
@@ -208,7 +210,7 @@ export function trackView(initial, ctx) {
             panel('Activity / history', [link('View full activity', trackLink), recent])),
         h('aside', { class: 'sidebar' },
             panel('Version tree', [treeCount, tree], 'tree-panel'),
-            panel('Selected version', summary)));
+            panel('Selected version', summary), videos && videos.element));
 
     let inspectorKey, uploaded = false;
     function repaint(selectParent = false) {
@@ -242,6 +244,7 @@ export function trackView(initial, ctx) {
             }, refresh)].flat().filter(value => value != null && value !== false));
             inspectorKey = nextInspector;
         }
+        if (videos) videos.select(v, track.artwork, track.master_id);
         ctx.player.sync();
     }
 

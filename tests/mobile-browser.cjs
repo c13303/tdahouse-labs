@@ -56,6 +56,7 @@ async function exercise(page, width) {
         if (form) mutations.push(action);
         switch (action) {
             case 'session': return json({ user, csrf: 'browser-fixture' });
+            case 'homepage_playlist': return json({ tracks: [] });
             case 'login':
                 user = { id: 7, username: 'listener', role: 'house', permissions: ['manage', 'review', 'tag', 'download'] };
                 return json({ user });

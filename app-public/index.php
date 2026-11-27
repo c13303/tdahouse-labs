@@ -14,6 +14,7 @@ header('Cache-Control: no-store');
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="mobile.css" media="(max-width: 768px)">
+<link rel="stylesheet" href="homepage-player.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
