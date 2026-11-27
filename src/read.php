@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function library(): array
+function library(int $user): array
 {
     $tracks = ($_GET['mode'] ?? '') !== 'versions';
     $params = [];
@@ -60,12 +60,16 @@ function library(): array
     };
     $page = page();
     $offset = ($page - 1) * 50;
+    $reviewState = $tracks ? ', ' . updatedSinceRatingSql() . ' AS updated_since_rating' : '';
+    if ($tracks) {
+        array_unshift($params, $user, $user);
+    }
     $rows = sql("SELECT t.id AS track_id,t.title,t.description AS track_description,t.updated_at,t.master_id,v.id AS version_id,v.name,
         (SELECT COUNT(*) FROM versions cv WHERE cv.track_id=t.id AND cv.deleted=0) AS version_count,
-        v.created_at,u.username,r.average,COALESCE(r.votes,0) votes,
+        v.created_at,u.username,r.average,COALESCE(r.votes,0) votes$reviewState,
         (SELECT MIN(g.name) FROM track_tags tt JOIN tags g ON g.id=tt.tag_id WHERE tt.track_id=t.id) first_tag
-        FROM tracks t $join LEFT JOIN users u ON u.id=v.author
-        LEFT JOIN (SELECT version_id, AVG(score) average, COUNT(*) votes FROM ratings GROUP BY version_id) r ON r.version_id=v.id
+        FROM tracks t $join LEFT JOIN users u ON u.id=COALESCE(v.author,t.creator)
+        LEFT JOIN (SELECT version_id, AVG(score) average, COUNT(*) votes FROM ratings GROUP BY version_id) r ON r.version_id=t.master_id
         WHERE " . implode(' AND ', $where) . " ORDER BY $order,t.id DESC,v.id DESC LIMIT 51 OFFSET $offset", $params)->fetchAll();
     $more = count($rows) > 50;
     $rows = array_slice($rows, 0, 50);
@@ -78,6 +82,48 @@ function library(): array
         (SELECT COUNT(*) FROM versions v JOIN tracks t ON t.id=v.track_id WHERE v.deleted=0 AND t.deleted=0) AS versions'
     )->fetch();
     return ['rows' => $rows, 'more' => $more, 'totals' => $totals];
+}
+
+// Both catalog queries use the same version-relative status, including reviews of deleted versions.
+function updatedSinceRatingSql(): string
+{
+    return 'v.id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM ratings own WHERE own.version_id=v.id AND own.user_id=?)
+        AND EXISTS (SELECT 1 FROM versions previous JOIN ratings old ON old.version_id=previous.id
+            WHERE previous.track_id=t.id AND previous.id<>v.id AND old.user_id=?)';
+}
+
+function masterDiscussion(int $id, int $user): array
+{
+    // Read the master and its discussion in a single snapshot.
+    $rows = sql('SELECT t.updated_at,v.id AS version_id,v.name,u.username AS author,
+        ' . updatedSinceRatingSql() . ' AS updated_since_rating,
+        r.user_id,r.score,r.comment,reviewer.username,
+        (SELECT a.created_at FROM activity_log a WHERE a.track_id=t.id AND a.version_id=v.id
+            AND a.actor=r.user_id AND a.action IN (\'rating_added\',\'rating_edited\')
+            ORDER BY a.id DESC LIMIT 1) AS reviewed_at
+        FROM tracks t LEFT JOIN versions v ON v.id=t.master_id AND v.deleted=0
+        LEFT JOIN users u ON u.id=COALESCE(v.author,t.creator)
+        LEFT JOIN ratings r ON r.version_id=t.master_id LEFT JOIN users reviewer ON reviewer.id=r.user_id
+        WHERE t.id=? AND t.deleted=0 ORDER BY reviewed_at DESC,reviewer.username', [$user,$user,$id])->fetchAll();
+    if (!$rows) {
+        fail(404, 'Track not found.');
+    }
+    $master = array_intersect_key($rows[0], array_flip(['updated_at','version_id','name','author','updated_since_rating']));
+    $ratings = [];
+    $own = null;
+    foreach ($rows as $row) {
+        if ($row['user_id'] !== null) {
+            $rating = array_intersect_key($row, array_flip(['user_id','score','comment','username','reviewed_at']));
+            $ratings[] = $rating;
+            if ((int) $rating['user_id'] === $user) {
+                $own = $rating;
+            }
+        }
+    }
+    $votes = count($ratings);
+    return $master + ['ratings'=>$ratings, 'own'=>$own, 'votes'=>$votes,
+        'average'=>$votes ? array_sum(array_column($ratings, 'score')) / $votes : null];
 }
 
 function page(): int
@@ -108,10 +154,8 @@ function trackDetail(int $id): array
     }
     $versions = sql('SELECT v.id,v.parent_id,v.author,v.name,v.description,v.created_at,v.deleted,u.username
         FROM versions v JOIN users u ON u.id=v.author WHERE v.track_id=? ORDER BY v.id', [$id])->fetchAll();
-    $ratings = sql('SELECT r.*,u.username FROM ratings r JOIN versions v ON v.id=r.version_id
-        JOIN users u ON u.id=r.user_id WHERE v.track_id=? AND v.deleted=0 ORDER BY u.username', [$id])->fetchAll();
     $contributed = sql('SELECT 1 FROM activity_log WHERE track_id=? AND actor<>? LIMIT 1', [$id,$track['creator']])->fetchColumn();
-    return ['track' => $track, 'versions' => $versions, 'ratings' => $ratings,
+    return ['track' => $track, 'versions' => $versions,
         'recent' => activity($id, 6)['rows'], 'tags' => trackTags([$id])[$id] ?? [], 'has_other_contributions' => (bool) $contributed];
 }
 

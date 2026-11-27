@@ -1,4 +1,4 @@
-import { h, button, link, date, field, text, select, badge, rating } from './ui.js';
+import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput } from './ui.js';
 import { trackView, createView } from './track.js';
 import { events } from './events.js';
 import { player } from './player.js';
@@ -146,6 +146,41 @@ function pagination(data, hash, query) {
         (page > 1 || data.more) && h('span', {}, 'Page ' + page), data.more && link('Next', to(page + 1)));
 }
 
+function manageVersions(id) {
+    return h('a', { class: 'manage-versions', href: '#track/' + id }, 'Manage versions');
+}
+
+function masterPanel(id, detail, refresh) {
+    const heading = h('h2', { id: 'discussion-title-' + id, tabindex: -1 }, 'Master discussion / ratings');
+    const title = h('header', { class: 'discussion-heading' }, heading,
+        detail.version_id && h('div', { class: 'master-caption' },
+            h('strong', {}, 'Current master: ', detail.name),
+            h('p', {}, 'Ratings apply to the current master version only.')), manageVersions(id));
+    const content = h('section', { class: 'master-discussion', 'aria-labelledby': heading.id }, title);
+    if (!detail.version_id) {
+        content.append(h('p', { class: 'empty' }, 'This track has no current master.'));
+        return content;
+    }
+    const own = detail.own;
+    const keys = () => hiddenFields({ track: id, version: detail.version_id });
+    const save = form('rate', own ? 'Update rating' : 'Save rating', [
+        keys(), starInput(own?.score), h('textarea', { name: 'comment', rows: 4, maxlength: 4000,
+            'aria-label': 'Comment', placeholder: 'Write a comment about the current master…' }, own?.comment),
+    ], refresh, { className: 'form review-form' });
+    const remove = own && form('unrate', 'Delete my rating', keys(), refresh,
+        { inline: true, confirm: 'Delete your rating and comment?' });
+
+    content.append(h('div', { class: 'discussion-grid' },
+        h('div', { class: 'reviews' },
+            detail.ratings.length ? detail.ratings.map(vote => h('article', { class: 'review' },
+                h('div', { class: 'review-author' }, h('strong', {}, vote.username),
+                    vote.reviewed_at && h('time', { datetime: vote.reviewed_at.replace(' ', 'T') + 'Z' }, date(vote.reviewed_at))),
+                stars(vote.score), vote.comment && h('p', {}, vote.comment)))
+                : h('p', { class: 'empty' }, 'No ratings for this master yet.')),
+        h('section', { class: 'your-rating' }, h('h3', {}, 'Your rating'), save, remove)));
+    return content;
+}
+
 async function library(query) {
     const mode = query.get('mode') === 'versions' ? 'versions' : 'tracks';
     const toMode = mode => {
@@ -181,18 +216,90 @@ async function library(query) {
             label, h('span', { 'aria-hidden': 'true' }, ' ↕'));
     };
     const inTracks = mode === 'tracks';
-    const rows = data.rows.map(row => h('tr', { 'data-version': row.version_id },
-        h('td', { class: 'catalog-play' }, row.version_id &&
-            h('button', { class: 'play', type: 'button', 'data-row-play': true, 'aria-label': 'Play ' + row.title,
-                onclick: () => play(row.track_id, row.version_id, row.title, row.name, true) }, '▶')),
-        h('td', {}, h('div', { class: 'catalog-title' }, link(row.title, '#track/' + row.track_id),
-            row.version_id && row.master_id === row.version_id && badge('Master', 'master'),
-            inTracks && row.track_description && h('span', { class: 'catalog-description', title: row.track_description }, row.track_description)),
-            !inTracks && h('div', { class: 'muted' }, row.name)),
-        h('td', {}, row.username || '—'), inTracks && h('td', {}, row.version_count),
-        h('td', {}, date(inTracks ? row.updated_at : row.created_at)),
-        h('td', {}, row.tags.map(tag => badge(tag.name))),
-        h('td', {}, row.votes ? '★ ' + Number(row.average).toFixed(1) + ' (' + row.votes + ')' : '—')));
+    let closeDiscussion;
+    const rows = data.rows.flatMap(row => {
+        const id = row.track_id;
+        const detailId = 'discussion-' + id;
+        const playback = h('button', { class: 'play', type: 'button', 'data-row-play': true,
+            'aria-label': 'Play ' + row.title, hidden: !row.version_id,
+            onclick: () => play(id, row.version_id, row.title, row.name, true) }, '▶');
+        const controls = h('td', { class: 'catalog-play' });
+        const master = badge('Master', 'master');
+        master.hidden = !row.version_id || row.master_id !== row.version_id;
+        const status = badge('Updated since your rating', 'review-status');
+        status.hidden = !row.updated_since_rating;
+        const activityCell = h('td', { class: 'catalog-date' }, date(inTracks ? row.updated_at : row.created_at));
+        const author = h('td', {}, row.username || '—');
+        const score = h('td', { class: 'catalog-score' }, rating(row.average, row.votes));
+        const entry = h('tr', { class: 'catalog-entry', 'data-version': row.version_id, 'data-title': row.title },
+            controls,
+            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), master, status,
+                inTracks && row.track_description && h('span', { class: 'catalog-description', title: row.track_description }, row.track_description)),
+                !inTracks && h('div', { class: 'muted' }, row.name)),
+            author, h('td', {}, row.tags.map(tag => badge(tag.name))), activityCell, score,
+            h('td', { class: 'catalog-actions' }, manageVersions(id)));
+        if (!inTracks) {
+            controls.append(playback);
+            return [entry];
+        }
+
+        const cell = h('td', { colspan: 7 });
+        const discussion = h('tr', { class: 'discussion-row', id: detailId, hidden: true }, cell);
+        let loadId = 0;
+        const expand = h('button', { type: 'button', class: 'expand', 'aria-controls': detailId,
+            'aria-expanded': 'false', 'aria-label': 'Discuss ' + row.title, onclick: toggle }, '▸');
+        controls.append(expand, playback);
+        const setOpen = open => {
+            discussion.hidden = !open;
+            entry.toggleAttribute('data-expanded', open);
+            expand.setAttribute('aria-expanded', String(open));
+            expand.textContent = open ? '▾' : '▸';
+        };
+        const close = () => {
+            ++loadId;
+            setOpen(false);
+            closeDiscussion = null;
+        };
+
+        async function load(restoreFocus = false) {
+            const currentLoad = ++loadId;
+            if (!restoreFocus) cell.replaceChildren(h('p', { class: 'discussion-message', role: 'status' }, 'Loading discussion…'));
+            try {
+                const detail = await request('master_discussion', { track: id });
+                if (currentLoad !== loadId || !discussion.isConnected) return;
+                row.version_id = detail.version_id;
+                row.name = detail.name;
+                entry.dataset.version = detail.version_id ?? '';
+                playback.hidden = master.hidden = !detail.version_id;
+                status.hidden = !detail.updated_since_rating;
+                score.textContent = rating(detail.average, detail.votes);
+                activityCell.textContent = date(detail.updated_at);
+                author.textContent = detail.author;
+                const keepFocus = restoreFocus && (cell.contains(document.activeElement) || document.activeElement === document.body);
+                cell.replaceChildren(masterPanel(id, detail, () => discussion.hidden || load(true)));
+                if (keepFocus) cell.querySelector('h2').focus({ preventScroll: true });
+                syncCatalog();
+            } catch (error) {
+                if (currentLoad !== loadId || !discussion.isConnected) return;
+                cell.replaceChildren(h('p', { class: 'discussion-message error', role: 'alert' }, error.message),
+                    button('Retry', () => load()));
+            }
+        }
+        function toggle() {
+            if (!discussion.hidden) {
+                close();
+                return;
+            }
+            closeDiscussion?.();
+            closeDiscussion = close;
+            setOpen(true);
+            load();
+        }
+        entry.addEventListener('click', event => {
+            if (!event.target.closest('a, button') && !window.getSelection()?.toString()) toggle();
+        });
+        return [entry, discussion];
+    });
     const total = new Intl.NumberFormat();
     return h('section', { class: 'catalog' },
         h('div', { class: 'heading' },
@@ -207,9 +314,11 @@ async function library(query) {
         filters,
         rows.length ? h('div', { class: 'table-wrap' }, h('table', {},
             h('thead', {}, h('tr', {}, [
-                h('span', { 'aria-label': 'Playback' }, '▶'), sortable(inTracks ? 'Track' : 'Track / Version', 'title'),
-                sortable('Author', 'author'), inTracks ? 'Versions' : null,
-                sortable(inTracks ? 'Last activity' : 'Uploaded', 'oldest'), 'Tags', sortable('Rating', 'rating'),
+                h('span', { class: 'visually-hidden' }, inTracks ? 'Discussion and playback' : 'Playback'),
+                sortable(inTracks ? 'Track' : 'Track / Version', 'title'), sortable('Author', 'author'), 'Tags',
+                sortable(inTracks ? 'Last activity' : 'Uploaded', 'oldest'),
+                sortable('Rating (master)', 'rating'),
+                h('span', { class: 'visually-hidden' }, 'Track workspace'),
             ].filter(Boolean).map(label => h('th', { scope: 'col' }, label)))),
             h('tbody', {}, rows))) : h('p', { class: 'empty' }, 'No matching ' + mode + '.'),
         pagination(data, '#library', query));
@@ -233,7 +342,7 @@ function syncCatalog() {
         const control = row.querySelector('[data-row-play]');
         if (control) {
             control.textContent = active ? 'Ⅱ' : '▶';
-            control.setAttribute('aria-label', (active ? 'Pause ' : 'Play ') + row.querySelector('a').textContent);
+            control.setAttribute('aria-label', (active ? 'Pause ' : 'Play ') + row.dataset.title);
         }
     }
 }

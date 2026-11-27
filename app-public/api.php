@@ -64,7 +64,8 @@ try {
         fail(405, 'Method not allowed.');
     }
     jsonResponse(match ($action) {
-        'library' => library(),
+        'library' => library((int) $user['id']),
+        'master_discussion' => masterDiscussion(identifier('track', $_GET), (int) $user['id']),
         'track' => trackDetail(identifier('track', $_GET)),
         'activity' => activity(identifier('track', $_GET, true)),
         'tags' => ['rows'=>sql('SELECT name FROM tags WHERE LOCATE(?,name)>0 OR ?=\'\' ORDER BY name LIMIT 25',

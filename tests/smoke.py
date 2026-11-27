@@ -53,7 +53,7 @@ def anonymous(base):
         assert b'TDAHouse Labs' in page.read()
         assert "frame-ancestors 'none'" in page.headers['Content-Security-Policy']
     client = Client(base)
-    for action in ['library', 'track', 'activity', 'audio', 'authors', 'tags']:
+    for action in ['library', 'track', 'master_discussion', 'activity', 'audio', 'authors', 'tags']:
         client.call(action, status=401, query={'version': 1})
     client.call('create_track', form={'title': 'Denied'}, headers={'X-CSRF-Token': 'wrong'}, status=403)
     client.call('create_track', form={'title': 'Denied'}, status=401)
@@ -94,12 +94,26 @@ def integration(options):
     child = tree['versions'][1]['id']
     target = base | {'version': child}
     contributor.call('edit_version', form=target | {'name': 'Updated'})
-    creator.call('rate', form=target | {'score': 3, 'comment': 'First'})
-    creator.call('rate', form=target | {'score': 5, 'comment': 'Edited'})
+    historical = base | {'version': fork['version']}
+    creator.call('rate', form=historical | {'score': 3, 'comment': 'Earlier master'})
+    creator.call('rate', form=target | {'score': 3}, status=409)
     contributor.call('add_tag', form=base | {'tag': 'Integration test'})
     creator.call('add_tag', form=base | {'tag': 'integration test'})
     assert {tag['name'] for tag in creator.call('track', query=base)[0]['tags']} == {'initial', 'Integration test'}
     contributor.call('master', form=target)
+    discussion = creator.call('master_discussion', query=base)[0]
+    assert discussion['version_id'] == child and discussion['ratings'] == []
+    assert discussion['updated_since_rating'] and not discussion['own']
+    assert not contributor.call('master_discussion', query=base)[0]['updated_since_rating']
+    assert creator.call('library', query={'q': title})[0]['rows'][0]['updated_since_rating']
+    creator.call('unrate', form=historical | {'confirm': 1}, status=409)
+    creator.call('rate', form=target | {'score': 3, 'comment': 'First'})
+    comment = ('Full comment with punctuation.\n' * 100).strip()
+    creator.call('rate', form=target | {'score': 5, 'comment': comment})
+    discussion = creator.call('master_discussion', query=base)[0]
+    assert discussion['votes'] == 1 and discussion['average'] == 5 and not discussion['updated_since_rating']
+    assert discussion['own'] == discussion['ratings'][0]
+    assert discussion['own']['comment'] == comment and discussion['own']['reviewed_at']
     result = creator.call('library', query={
         'mode': 'versions', 'author': options.users[1], 'rating': 5, 'sort': 'rating',
         'q': title, 'tags': 'integration test', 'master': 1,
@@ -114,6 +128,11 @@ def integration(options):
     downloaded, headers = creator.call('audio', query=audio_query | {'download': 1})
     assert downloaded == original and headers['Content-Disposition'].startswith('attachment')
     creator.call('unrate', form=target | {'confirm': 1})
+    discussion = creator.call('master_discussion', query=base)[0]
+    assert discussion['votes'] == 0 and discussion['updated_since_rating']
+    contributor.call('master', form=historical)
+    assert creator.call('master_discussion', query=base)[0]['own']['comment'] == 'Earlier master'
+    contributor.call('master', form=target)
     creator.call('delete_version', form=target | {'confirm': 1}, status=403)
     contributor.call('delete_version', form=target | {'confirm': 1}, status=422)
     contributor.call('delete_version', form=target | {'confirm': 1, 'replacement': root})

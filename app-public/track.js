@@ -1,4 +1,4 @@
-import { h, button, link, date, field, text, area, select, hiddenFields, badge, rating, panel } from './ui.js';
+import { h, button, link, date, field, text, area, select, hiddenFields, badge, panel } from './ui.js';
 import { events } from './events.js';
 
 function filePicker(maxBytes, suggest = () => {}) {
@@ -85,27 +85,7 @@ function versionTree(versions, selected, master, choose) {
     return root;
 }
 
-function ratingsPanel(votes, track, version, ctx, refresh) {
-    if (!version) return h('p', { class: 'empty' }, 'Select a version to view ratings.');
-    if (version.deleted) return h('p', { class: 'empty' }, 'This version has been deleted.');
-    const own = votes.find(vote => vote.user_id === ctx.user.id);
-    const average = votes.length ? votes.reduce((sum, vote) => sum + Number(vote.score), 0) / votes.length : 0;
-    const stars = Math.round(average);
-    const keys = () => hiddenFields({ track: track.id, version: version.id });
-    return [
-        h('div', { class: 'score' }, h('span', { 'aria-hidden': 'true' }, '★'.repeat(stars) + '☆'.repeat(5 - stars)), rating(average, votes.length)),
-        h('div', { class: 'votes' }, votes.map(vote => h('article', { class: 'vote' },
-            h('strong', {}, vote.username, ' · ', vote.score + ' / 5'), vote.comment && h('p', {}, vote.comment)))),
-        ctx.form('rate', own ? 'Update rating' : 'Save rating', [
-            keys(), field('Rating', select('score', [1,2,3,4,5].map(n => [n,n + ' / 5']), own?.score || 5)),
-            field('Comment', area('comment', own?.comment, 4000)),
-        ], refresh, { className: 'form ratings-form' }),
-        own && ctx.form('unrate', 'Delete my rating', keys(), refresh,
-            { inline: true, danger: true, confirm: 'Delete your rating and comment?' }),
-    ];
-}
-
-function inspector(track, version, versions, votes, ctx, fork, refresh) {
+function inspector(track, version, versions, ctx, fork, refresh) {
     if (!version) return h('p', { class: 'empty' }, 'Upload an MP3 to start the version tree.');
     const parent = versions.find(v => v.id === version.parent_id);
     const master = track.master_id === version.id;
@@ -130,7 +110,6 @@ function inspector(track, version, versions, votes, ctx, fork, refresh) {
             ['Name', version.name], ['Author', version.username], ['Uploaded', date(version.created_at)],
             ['Parent', parent?.name || '—'], ['Duration', ctx.player.duration(version.id)],
             ['Status', master ? badge('Master', 'master') : version.deleted ? 'Deleted' : 'Playable'],
-            ['Rating', rating(votes.reduce((sum, vote) => sum + Number(vote.score), 0) / votes.length, votes.length)],
             ['Description', version.description || '—'],
         ].map(([key, value]) => [h('dt', {}, key), h('dd', {}, value)])),
         !version.deleted && h('div', { class: 'inspector-actions' },
@@ -156,7 +135,6 @@ export function trackView(initial, ctx) {
     const description = h('p', { class: 'description' });
     const tree = h('div', { class: 'tree-scroll' });
     const summary = h('div', { class: 'inspector' });
-    const comments = h('div');
     const recent = h('div');
     const playerName = h('span');
     const treeCount = h('span', { class: 'tree-count' });
@@ -208,25 +186,22 @@ export function trackView(initial, ctx) {
     const element = h('section', { class: 'workspace' },
         h('div', { class: 'main-workspace' },
             h('div', { class: 'actions breadcrumbs' }, link('Back to library', ctx.libraryHash), link('Track activity', trackLink)),
-            h('header', { class: 'track-heading' }, title, meta, h('div', { class: 'tag-line' }, tags, tagForm), description),
+            h('header', { class: 'track-heading' }, h('p', { class: 'workspace-label' }, 'Manage versions'), title, meta, h('div', { class: 'tag-line' }, tags, tagForm), description),
             panel('Upload new version', upload),
             h('div', { class: 'work-row' },
                 panel('Track metadata', h('div', { class: 'metadata-controls' }, ctx.form('edit_track', 'Save track', [
                     hiddenFields({ track: trackId }), field('Title', titleInput), field('Description', descriptionInput),
                 ], refresh, { className: 'form metadata-form' }), removeTrack)),
                 panel(h('span', {}, 'Audio player', playerName), activePlayer)),
-            h('div', { class: 'work-row' },
-                panel('Ratings & comments', comments),
-                panel('Activity / history', [link('View full activity', trackLink), recent]))),
+            panel('Activity / history', [link('View full activity', trackLink), recent])),
         h('aside', { class: 'sidebar' },
             panel('Version tree', [treeCount, tree], 'tree-panel'),
             panel('Selected version', summary)));
 
-    let inspectorKey, ratingsKey, uploaded = false;
+    let inspectorKey, uploaded = false;
     function repaint(selectParent = false) {
-        const { track, versions, ratings } = data;
+        const { track, versions } = data;
         const v = current();
-        const votes = ratings.filter(vote => vote.version_id === selected);
         const playable = versions.filter(item => !item.deleted);
         const previousParent = Number(parent.value);
         const preferred = !selectParent && playable.some(item => item.id === previousParent) ? previousParent
@@ -247,18 +222,13 @@ export function trackView(initial, ctx) {
         tree.scrollTop = scroll;
         if (focusedNode) tree.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
         playerName.textContent = v ? ' / ' + v.name + (track.master_id === v.id ? ' · MASTER' : '') : '';
-        const nextInspector = JSON.stringify([v, track.master_id, votes, versions.map(item => [item.id, item.name, item.deleted])]);
+        const nextInspector = JSON.stringify([v, track.master_id, versions.map(item => [item.id, item.name, item.deleted])]);
         if (inspectorKey !== nextInspector) {
-            summary.replaceChildren(...[inspector(track, v, versions, votes, ctx, () => {
+            summary.replaceChildren(...[inspector(track, v, versions, ctx, () => {
                 parent.value = v.id;
                 uploadName.focus();
             }, refresh)].flat().filter(value => value != null && value !== false));
             inspectorKey = nextInspector;
-        }
-        const nextRatings = JSON.stringify([v?.id, v?.deleted, votes]);
-        if (ratingsKey !== nextRatings) {
-            comments.replaceChildren(...[ratingsPanel(votes, track, v, ctx, refresh)].flat().filter(value => value != null && value !== false));
-            ratingsKey = nextRatings;
         }
         ctx.player.sync();
     }

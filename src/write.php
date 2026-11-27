@@ -144,8 +144,6 @@ function editTrack(string $action, array $user, array $track): array
             break;
         case 'edit_version':
         case 'master':
-        case 'rate':
-        case 'unrate':
         case 'delete_version':
             $version = identifier('version');
             $row = versionFor($id, $version);
@@ -175,9 +173,16 @@ function editTrack(string $action, array $user, array $track): array
                 sql('UPDATE versions SET deleted=1 WHERE id=?', [$version]);
                 change($actor,$id,'version_deleted',$version,['name'=>$row['name']]);
                 return [$row['file_key']];
-            } else {
-                rateVersion($action,$actor,$id,$version);
             }
+            break;
+        case 'rate':
+        case 'unrate':
+            $version = identifier('version');
+            if ($version !== $master) {
+                fail(409, 'The master changed. Reopen the discussion to review the current master.');
+            }
+            versionFor($id, $version);
+            rateVersion($action,$actor,$id,$version);
             break;
         case 'add_tag':
             assignTag($actor, $id, required('tag', 64));

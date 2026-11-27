@@ -20,6 +20,17 @@ export const select = (name, items, selected = '') => h('select', { name },
     items.map(([value, label]) => h('option', { value, selected: String(value) === String(selected) }, label)));
 export const hiddenFields = values => Object.entries(values).map(([name, value]) => text(name, value, { type: 'hidden' }));
 export const badge = (label, className = '') => h('span', { class: 'badge ' + className }, label);
-export const rating = (average, votes) => votes ? Number(average).toFixed(1) + ' / 5 · ' + votes : 'Unrated';
+export const rating = (average, votes) => votes ? '★ ' + Number(average).toFixed(1) + ' / 5 (' + votes + ')' : '—';
+export const stars = score => h('span', { class: 'review-stars', role: 'img', 'aria-label': score + ' out of 5 stars' },
+    '★'.repeat(score) + '☆'.repeat(5 - score));
+
+export function starInput(selected) {
+    return h('fieldset', { class: 'star-input' }, h('legend', { class: 'visually-hidden' }, 'Rating'),
+        [1, 2, 3, 4, 5].map(score => h('label', {},
+            text('score', score, { class: 'visually-hidden', type: 'radio', required: true,
+                checked: score === selected, 'aria-label': score + (score === 1 ? ' star' : ' stars') }),
+            h('span', { 'aria-hidden': 'true' }))));
+}
+
 export const panel = (label, content, className = '') => h('section', { class: 'panel ' + className },
     h('h2', { class: 'strip' }, label), h('div', { class: 'panel-body' }, content));
