@@ -162,9 +162,13 @@ function editTrack(string $action, array $user, array $track): array
     switch ($action) {
         case 'edit_track':
             $title = required('title', 160);
-            $description = input('description', 10000);
+            $description = array_key_exists('description', $_POST) ? input('description', 10000) : $track['description'];
             sql('UPDATE tracks SET title=?,description=? WHERE id=?', [$title,$description,$id]);
-            change($actor,$id,'track_edited',null,['title'=>[$track['title'],$title], 'description'=>[$track['description'],$description]]);
+            $details = ['title'=>[$track['title'],$title]];
+            if ($description !== $track['description']) {
+                $details['description'] = [$track['description'],$description];
+            }
+            change($actor,$id,'track_edited',null,$details);
             break;
         case 'edit_version':
         case 'master':

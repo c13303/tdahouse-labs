@@ -50,7 +50,7 @@ export function createView(ctx) {
     const create = ctx.form('create_with_audio', 'Create track', [
         drop,
         h('div', { class: 'upload-fields' },
-            field('Track title', title), field('Track description', area('description')),
+            field('Track title', title),
             field('Initial version name', nameInput('V1')), field('Version description', area('version_description')),
             field('Tags', text('tags', '', { maxlength: 512, placeholder: 'Comma-separated tags' }))),
     ], result => { location.hash = '#track/' + result.track; }, { className: 'upload-form' });
@@ -136,7 +136,6 @@ export function trackView(initial, ctx) {
     const title = h('h1');
     const meta = h('p', { class: 'meta' });
     const tags = h('div', { class: 'tags' });
-    const description = h('p', { class: 'description' });
     const tree = h('div', { class: 'tree-scroll' });
     const summary = h('div', { class: 'inspector' });
     const recent = h('div');
@@ -186,7 +185,6 @@ export function trackView(initial, ctx) {
         await refresh();
     }, { className: 'upload-form' });
     const titleInput = text('title', data.track.title, { maxlength: 160, required: true });
-    const descriptionInput = area('description', data.track.description);
     const tagInput = text('tag', '', { required: true, maxlength: 64, list: 'tag-suggestions', placeholder: 'Add tag' });
     const tagSuggestions = h('datalist', { id: 'tag-suggestions' });
     let suggestTimer;
@@ -212,12 +210,12 @@ export function trackView(initial, ctx) {
             h('div', { class: 'actions breadcrumbs' }, link('Back to library', ctx.libraryHash), link('Track activity', trackLink)),
             h('header', { class: 'track-heading' },
                 h('div', {}, h('p', { class: 'workspace-label' }, 'Manage versions'), title, meta,
-                    h('div', { class: 'tag-line' }, tags, tagForm), description), artworkPanel),
+                    h('div', { class: 'tag-line' }, tags, tagForm)), artworkPanel),
             panel('Upload new version', upload),
             h('div', { class: 'work-row' },
-                panel('Track metadata', h('div', { class: 'metadata-controls' }, ctx.form('edit_track', 'Save track', [
-                    hiddenFields({ track: trackId }), field('Title', titleInput), field('Description', descriptionInput),
-                ], refresh, { className: 'form metadata-form' }), removeTrack)),
+                panel('Track title', h('div', { class: 'track-title-controls' }, ctx.form('edit_track', 'Save title', [
+                    hiddenFields({ track: trackId }), field('Title', titleInput),
+                ], refresh), removeTrack)),
                 panel(h('span', {}, 'Audio player', playerName), activePlayer)),
             panel('Activity / history', [link('View full activity', trackLink), recent])),
         h('aside', { class: 'sidebar' },
@@ -268,11 +266,8 @@ export function trackView(initial, ctx) {
         if (previous.artwork !== track.artwork) ctx.artworkChanged(trackId, track.artwork);
         if (!current()) selected = track.master_id ?? data.versions[0]?.id;
         if (titleInput.value === previous.title) titleInput.value = track.title;
-        if (descriptionInput.value === previous.description) descriptionInput.value = track.description;
         title.textContent = track.title;
         meta.textContent = 'Created by ' + track.username + ' · ' + date(track.created_at) + ' · Last activity ' + date(track.updated_at);
-        description.textContent = track.description;
-        description.hidden = !track.description;
         tags.replaceChildren(...data.tags.map(tag => h('span', { class: 'tag' }, link(tag.name, libraryTagHref(ctx.libraryHash.split('?')[1], tag.name)),
             ctx.form('remove_tag', '×', hiddenFields({ track: trackId, tag_id: tag.id }), refresh,
                 { inline: true, submitLabel: 'Remove tag ' + tag.name }))));

@@ -270,8 +270,7 @@ async function library(query) {
         updateCount(row);
         const entry = h('tr', { class: 'catalog-entry', 'data-version': row.version_id, 'data-title': row.title },
             controls,
-            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), master, status,
-                row.track_description && h('span', { class: 'catalog-description', title: row.track_description }, row.track_description))),
+            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), master, status)),
             author, h('td', {}, row.tags.map(tagLink)), activityCell, score,
             h('td', { class: 'catalog-discussion' }, indicator),
             h('td', { class: 'catalog-actions' }, manageVersions(id)));
