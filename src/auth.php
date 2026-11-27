@@ -7,6 +7,9 @@ function startSession(): void
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     ini_set('session.gc_maxlifetime', (string) $lifetime);
+    if (PHP_SAPI !== 'cli-server' && !config()['secure_cookie']) {
+        throw new RuntimeException('Secure cookies are required');
+    }
     session_save_path(config()['session_directory'] ?? ROOT . '/storage/sessions');
     session_name('TDAHOUSE');
     session_set_cookie_params([

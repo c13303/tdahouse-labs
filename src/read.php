@@ -111,7 +111,7 @@ function trackDetail(int $id): array
 function activity(?int $track): array
 {
     $offset = (page() - 1) * 50;
-    $rows = sql('SELECT a.*,u.username,t.title,v.name AS version_name FROM activity_log a
+    $rows = sql('SELECT a.*,u.username,t.title,t.deleted AS track_deleted,v.name AS version_name FROM activity_log a
         JOIN users u ON u.id=a.actor JOIN tracks t ON t.id=a.track_id
         LEFT JOIN versions v ON v.id=a.version_id'
         . ($track ? ' WHERE a.track_id=?' : '') . " ORDER BY a.id DESC LIMIT 51 OFFSET $offset", $track ? [$track] : [])->fetchAll();

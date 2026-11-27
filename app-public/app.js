@@ -22,7 +22,7 @@ function stopAudio() {
     playing = null;
 }
 
-const endpoint = (action, params = {}) => 'api.php?' + new URLSearchParams({ action, ...params });
+const endpoint = (action, params = {}) => 'api.php?' + new URLSearchParams({ ...params, action });
 
 async function response(res) {
     const body = await res.json().catch(() => ({}));
@@ -195,7 +195,7 @@ async function activity(track, query) {
         track && link('Back to track', '#track/' + track)),
     data.rows.length ? h('ol', { class: 'events' }, data.rows.map(row => h('li', { class: 'panel' },
         h('strong', {}, actionLabels[row.action] || row.action),
-        h('div', {}, row.username, ' · ', row.action === 'track_deleted' ? row.title : link(row.title, '#track/' + row.track_id),
+        h('div', {}, row.username, ' · ', Number(row.track_deleted) ? row.title : link(row.title, '#track/' + row.track_id),
             row.version_name && ' · ' + row.version_name),
         h('time', { class: 'muted' }, date(row.created_at)),
         h('dl', {}, Object.entries(JSON.parse(row.details)).map(([key,val]) => [h('dt', {}, key),h('dd', {}, detailValue(val))])))))

@@ -119,6 +119,7 @@ function streamAudio(int $id, bool $download): void
             || ($m[1] === '' && (int) $m[2] === 0)) {
             header("Content-Range: bytes */$size");
             http_response_code(416);
+            fclose($file);
             return;
         }
         if ($m[1] === '') {
@@ -130,11 +131,13 @@ function streamAudio(int $id, bool $download): void
         if ($start > $end) {
             header("Content-Range: bytes */$size");
             http_response_code(416);
+            fclose($file);
             return;
         }
         http_response_code(206);
         header("Content-Range: bytes $start-$end/$size");
     }
+    ini_set('zlib.output_compression', '0');
     $length = $end - $start + 1;
     header('Content-Type: audio/mpeg');
     header('Content-Length: ' . $length);

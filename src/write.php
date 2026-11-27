@@ -73,11 +73,13 @@ function mutate(string $action, array $user): array
     $key = null;
     $remove = [];
     $committing = false;
+    $transaction = null;
     try {
         if ($action === 'upload') {
             $key = storeUpload();
         }
-        db()->beginTransaction();
+        $transaction = db();
+        $transaction->beginTransaction();
         if ($action === 'create_track') {
             $title = required('title', 160);
             sql('INSERT INTO tracks(title,description,creator) VALUES (?,?,?)', [$title,input('description', 10000),$actor]);
@@ -93,10 +95,10 @@ function mutate(string $action, array $user): array
             $remove = editTrack($action, $user, $track, $key);
         }
         $committing = true;
-        db()->commit();
+        $transaction->commit();
     } catch (Throwable $error) {
-        if (db()->inTransaction()) {
-            db()->rollBack();
+        if ($transaction?->inTransaction()) {
+            $transaction->rollBack();
             $committing = false;
         }
         if ($key !== null && !$committing) {
