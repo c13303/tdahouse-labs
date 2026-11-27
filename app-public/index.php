@@ -56,7 +56,11 @@ header('Cache-Control: no-store');
     <audio id="audio" preload="metadata"></audio>
     <div class="footer-controls">
         <div id="footer-transport"></div>
-        <label class="autoplay"><input id="autoplay" type="checkbox"> Lecture automatique</label>
+        <div class="playback-options">
+            <button id="previous-track" type="button" aria-label="Piste précédente" title="Piste précédente" disabled>⏮</button>
+            <button id="next-track" type="button" aria-label="Piste suivante" title="Piste suivante" disabled>⏭</button>
+            <label class="autoplay"><input id="autoplay" type="checkbox"> Lecture automatique</label>
+        </div>
     </div>
     <div id="vinyl" aria-hidden="true"><div class="record"><img alt="" hidden></div></div>
 </footer>

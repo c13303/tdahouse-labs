@@ -233,12 +233,20 @@ td a { font-weight: 500; }
 #player #playing-version { color: #e1ded7; font-size: .82rem; }
 #player .play { color: var(--ink); background: var(--lime); border-color: var(--lime); min-width: 4.7rem; }
 #player .transport input { accent-color: var(--lime); }
+#player .playback-options { display: flex; align-items: center; gap: .35rem; margin-top: .15rem; }
+#player .playback-options button {
+    border-color: var(--paper);
+    padding: .05rem .4rem;
+    min-width: 2rem;
+    font-size: .85rem;
+}
+#player .playback-options button:hover:not(:disabled) { color: var(--ink); background: var(--lime); }
 #player .autoplay {
     display: flex;
     align-items: center;
     gap: .35rem;
     width: fit-content;
-    margin-top: .15rem;
+    margin-left: .25rem;
     font-size: .8rem;
     cursor: pointer;
 }

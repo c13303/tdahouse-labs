@@ -155,6 +155,7 @@ function play(track, version, title, name, toggle = false) {
         return;
     }
     transport.sync();
+    syncCatalog();
     audio.play().catch(() => notice('The audio could not be played.'));
 }
 
@@ -468,6 +469,22 @@ async function activity(track, query) {
 const transport = player(audio, () => playing, play,
     version => can('download') ? endpoint('audio', { version, download: 1 }) : null);
 $('footer-transport').append(transport.controls(() => playing));
+const previousTrack = $('previous-track');
+const nextTrack = $('next-track');
+
+function adjacentPlayback() {
+    const rows = [...view.querySelectorAll('.catalog-entry[data-track]')];
+    const index = rows.findIndex(row => row.dataset.track === playing?.track);
+    if (index === -1) return {};
+    const playable = row => row.dataset.version;
+    const previous = rows.slice(0, index).findLast(playable);
+    const next = rows.slice(index + 1).find(playable);
+    return { previous: previous?.querySelector('[data-row-play]'), next: next?.querySelector('[data-row-play]') };
+}
+
+previousTrack.addEventListener('click', () => adjacentPlayback().previous?.click());
+nextTrack.addEventListener('click', () => adjacentPlayback().next?.click());
+
 function syncCatalog() {
     for (const row of view.querySelectorAll('tr[data-version]')) {
         const active = row.dataset.version === playing?.version && !audio.paused;
@@ -478,15 +495,13 @@ function syncCatalog() {
             control.setAttribute('aria-label', (active ? 'Pause ' : 'Play ') + row.dataset.title);
         }
     }
+    const { previous, next } = adjacentPlayback();
+    previousTrack.disabled = !previous;
+    nextTrack.disabled = !next;
 }
 for (const event of ['play', 'pause', 'ended', 'emptied']) audio.addEventListener(event, syncCatalog);
 audio.addEventListener('ended', () => {
-    if (!$('autoplay').checked || !playing) return;
-    const rows = [...view.querySelectorAll('.catalog-entry[data-track]')];
-    const index = rows.findIndex(row => row.dataset.track === playing.track);
-    if (index === -1) return;
-    const next = rows.slice(index + 1).find(row => row.dataset.version);
-    next?.querySelector('[data-row-play]').click();
+    if ($('autoplay').checked) adjacentPlayback().next?.click();
 });
 const context = () => ({
     user: session.user, maxBytes: session.max_bytes, artworkMaxBytes: session.artwork_max_bytes, form, request, libraryHash,
@@ -542,7 +557,10 @@ async function render() {
             syncCatalog();
         }
     } catch (error) {
-        if (requestId === revision) view.replaceChildren(h('p', { class: 'error', role: 'alert' }, error.message));
+        if (requestId === revision) {
+            view.replaceChildren(h('p', { class: 'error', role: 'alert' }, error.message));
+            syncCatalog();
+        }
     }
 }
 
