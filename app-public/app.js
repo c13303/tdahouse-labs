@@ -227,7 +227,7 @@ function pagination(data, hash, query) {
 }
 
 function manageVersions(id) {
-    return h('a', { class: 'manage-versions', href: '#track/' + id }, 'Manage versions');
+    return h('a', { class: 'manage-versions', href: '#track/' + id }, 'Manage');
 }
 
 function masterPanels(id, detail, refresh) {

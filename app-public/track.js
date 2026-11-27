@@ -197,7 +197,7 @@ export function trackView(initial, ctx) {
         h('div', { class: 'main-workspace' },
             h('div', { class: 'actions breadcrumbs' }, link('Back to library', ctx.libraryHash), link('Track activity', trackLink)),
             h('header', { class: 'track-heading' },
-                h('div', {}, h('p', { class: 'workspace-label' }, 'Manage versions'), title, meta,
+                h('div', {}, h('p', { class: 'workspace-label' }, 'Manage'), title, meta,
                     h('div', { class: 'tag-line' }, tags, tagForm)), artworkPanel),
             panel('Upload new version', upload),
             h('div', { class: 'work-row' },
