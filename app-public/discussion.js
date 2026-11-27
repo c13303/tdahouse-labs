@@ -1,6 +1,6 @@
 import { h, button, area, date, hiddenFields } from './ui.js';
 
-export function discussionView(track, {user, form, request, onCount}) {
+export function discussionView(track, {user, canReview, form, request, onCount}) {
     const heading = h('h3', { tabindex: -1 }, 'Discussion');
     const older = button('Load older messages', () => load(true), 'thread-link');
     older.hidden = true;
@@ -34,7 +34,7 @@ export function discussionView(track, {user, form, request, onCount}) {
     const refresh = button('Refresh', () => load(), 'thread-link');
     const element = h('section', { class: 'thread-column', 'aria-label': 'Discussion' },
         h('header', { class: 'thread-heading' }, heading, refresh),
-        history, status, composer);
+        history, status, canReview && composer);
     history.append(older, empty, list);
     empty.hidden = true;
 
@@ -74,7 +74,7 @@ export function discussionView(track, {user, form, request, onCount}) {
             input.focus({ preventScroll: true });
         }, 'thread-link');
         edit.dataset.edit = '';
-        const actions = h('div', { class: 'thread-actions' }, button('Reply', () => {
+        const actions = canReview && h('div', { class: 'thread-actions' }, button('Reply', () => {
             replyTo.value = row.id;
             reference.textContent = 'Replying to ' + row.username + ' · ' + row.message.slice(0, 120);
             reply.hidden = false;

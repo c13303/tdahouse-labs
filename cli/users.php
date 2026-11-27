@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
+require ROOT . '/src/roles.php';
 
 function passwordPrompt(string $label): string
 {
@@ -31,13 +32,13 @@ try {
     $generate = in_array($command, ['create', 'password'], true) && end($argv) === '--generate';
     $arguments = $generate ? array_slice($argv, 0, -1) : $argv;
     $count = count($arguments);
-    $role = $arguments[3] ?? 'user';
+    $role = $arguments[3] ?? 'house';
     if (!preg_match('/\A[a-zA-Z0-9_.-]{1,64}\z/', $name)
         || !in_array($command, ['create', 'password', 'disable', 'enable', 'role'], true)
-        || !in_array($role, ['user', 'admin'], true) || $count > 4
+        || !in_array($role, USER_ROLES, true) || $count > 4
         || ($count === 4 && !in_array($command, ['create', 'role'], true))
         || ($command === 'role' && $count !== 4)) {
-        throw new RuntimeException('Usage: users.php list | create USER [user|admin] [--generate] | password USER [--generate] | disable USER | enable USER | role USER user|admin');
+        throw new RuntimeException('Usage: users.php list | create USER [admin|house|editeur|auditeur|guest] [--generate] | password USER [--generate] | disable USER | enable USER | role USER admin|house|editeur|auditeur|guest');
     }
     $exists = sql('SELECT id FROM users WHERE username=?', [$name])->fetchColumn();
     if (($command === 'create') === (bool) $exists) {

@@ -25,6 +25,7 @@ header('Cache-Control: no-store');
     <div id="account-bar" hidden>
         <form id="global-search" role="search"><input id="search" type="search" aria-label="Search library" placeholder="Search tracks, versions, tags…" maxlength="200"><kbd aria-hidden="true">[/]</kbd></form>
         <span id="identity"></span>
+        <a id="admin-link" href="#admin" hidden>Admin</a>
         <button id="logout" type="button">Sign out</button>
     </div>
 </header>

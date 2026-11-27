@@ -50,8 +50,10 @@ export function player(audio, current, play, download) {
             seek.max = length || 0;
             seek.value = active ? audio.currentTime : 0;
             volume.value = audio.volume;
-            file.hidden = !id;
-            if (id) file.href = download(id);
+            const href = id && download(id);
+            file.hidden = !href;
+            if (href) file.href = href;
+            else file.removeAttribute('href');
         };
         updates.set(row, update);
         update();

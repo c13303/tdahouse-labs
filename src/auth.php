@@ -27,8 +27,9 @@ function currentUser(): ?array
     if (!isset($_SESSION['uid']) || ($_SESSION['expires'] ?? 0) <= time()) {
         return null;
     }
-    return sql('SELECT id,username,role FROM users WHERE id=? AND disabled=0 AND SHA2(password_hash,256)=?',
-        [$_SESSION['uid'], $_SESSION['password_stamp']])->fetch() ?: null;
+    $user = sql('SELECT id,username,role FROM users WHERE id=? AND disabled=0 AND SHA2(password_hash,256)=?',
+        [$_SESSION['uid'], $_SESSION['password_stamp']])->fetch();
+    return $user ? $user + ['permissions'=>permissionsFor($user['role'])] : null;
 }
 
 function verifyCsrf(): void

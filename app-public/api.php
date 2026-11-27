@@ -8,6 +8,7 @@ require ROOT . '/src/read.php';
 require ROOT . '/src/messages.php';
 require ROOT . '/src/audio.php';
 require ROOT . '/src/artwork.php';
+require ROOT . '/src/roles.php';
 require ROOT . '/src/auth.php';
 
 header('Cache-Control: no-store, private');
@@ -51,6 +52,14 @@ try {
             return;
         }
         session_write_close();
+        if ($action === 'create_user') {
+            jsonResponse(createAccount($user), 201);
+            return;
+        }
+        if ($action === 'update_user_role') {
+            jsonResponse(updateAccountRole($user));
+            return;
+        }
         if (in_array($action, ['upload', 'create_with_audio', 'set_artwork'], true) && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
             fail(413, 'The upload exceeds the PHP request limit.');
         }
@@ -58,7 +67,11 @@ try {
         return;
     }
     if ($action === 'audio' && in_array($method, ['GET','HEAD'], true)) {
-        streamAudio(identifier('version', $_GET), ($_GET['download'] ?? '') === '1');
+        $download = ($_GET['download'] ?? '') === '1';
+        if ($download) {
+            requirePermission($user, 'download');
+        }
+        streamAudio(identifier('version', $_GET), $download);
         return;
     }
     if ($action === 'artwork' && in_array($method, ['GET','HEAD'], true)) {
@@ -70,6 +83,7 @@ try {
         fail(405, 'Method not allowed.');
     }
     jsonResponse(match ($action) {
+        'admin_users' => editableAccounts($user),
         'library' => library((int) $user['id']),
         'track_messages' => trackMessages(identifier('track', $_GET), identifier('before_message', $_GET, true)),
         'master_discussion' => masterDiscussion(identifier('track', $_GET), (int) $user['id']),

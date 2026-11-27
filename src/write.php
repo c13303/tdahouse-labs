@@ -69,6 +69,13 @@ function confirmDeletion(): void
 
 function mutate(string $action, array $user): array
 {
+    requirePermission($user, match ($action) {
+        'add_tag', 'remove_tag' => 'tag',
+        'rate', 'unrate', 'post_message', 'edit_message', 'delete_message' => 'review',
+        'create_track', 'create_with_audio', 'upload', 'set_artwork', 'remove_artwork', 'edit_track',
+        'edit_version', 'master', 'delete_version', 'delete_track' => 'manage',
+        default => fail(404, 'Unknown action.'),
+    });
     $actor = (int) $user['id'];
     $key = null;
     $artwork = $obsoleteArtwork = null;

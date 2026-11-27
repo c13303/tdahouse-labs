@@ -478,3 +478,11 @@ body:has(#player:not([hidden])) main { padding-bottom: calc(var(--record-size) +
     #player .transport { font-size: .8rem; }
     #player .volume input { width: 2.65rem; }
 }
+
+#admin-link { font: 700 1.3rem/1 var(--display); text-transform: uppercase; }
+.admin-panel { display: grid; gap: .85rem; width: min(33rem, 100%); }
+.admin-account { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .4rem; padding: .3rem 0; overflow-wrap: anywhere; }
+.admin-account + .admin-account { border-top: 1px solid var(--rule); }
+.admin-panel .generated-account:not(:empty) { display: grid; gap: .4rem; margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--rule); }
+.admin-panel .generated-account button { justify-self: start; }
+.rating-columns:not(:has(.your-rating)) { grid-template-columns: minmax(0, 1fr); }

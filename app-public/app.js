@@ -161,6 +161,52 @@ function signIn() {
     }));
 }
 
+function can(permission) {
+    return session?.user?.permissions?.includes(permission) ?? false;
+}
+
+async function adminView() {
+    const { rows } = await request('admin_users');
+    const credentials = h('div', { class: 'generated-account', 'aria-live': 'polite' });
+    const roles = [['admin', 'Admin'], ['house', 'House'], ['editeur', 'Éditeur'], ['auditeur', 'Auditeur'], ['guest', 'Guest']];
+    const role = select('role', [['', 'Choose a role'], ...roles]);
+    role.required = true;
+    role.setAttribute('aria-label', 'Role');
+    const create = form('create_user', 'Create account', [
+        field('Username', text('username', '', { required: true, maxlength: 64, pattern: '[A-Za-z0-9_.\\-]+', autocomplete: 'off' })),
+        field('Role', role),
+    ], ({ username, password }) => {
+        create.reset();
+        request('admin_users').then(({rows}) => showAccounts(rows)).catch(error => notice(error.message));
+        const output = text('generated', password, { readonly: true, autocomplete: 'off' });
+        credentials.replaceChildren(h('strong', {}, username), field('Generated password', output),
+            button('Copy password', async () => {
+                try {
+                    await navigator.clipboard.writeText(password);
+                    notice('Password copied.');
+                } catch {
+                    output.select();
+                }
+            }));
+    });
+    const accounts = h('div', { class: 'admin-accounts' });
+    function showAccounts(rows) {
+        accounts.replaceChildren(...rows.map(account => {
+            const update = account.username !== 'masterloveclub' && account.id !== session.user?.id;
+            const choice = select('role', roles, account.role);
+            choice.setAttribute('aria-label', 'Role for ' + account.username);
+            return h('div', { class: 'admin-account' }, h('strong', {}, account.username),
+                update ? form('update_user_role', 'Save role', [hiddenFields({user_id: account.id}), choice],
+                    result => { choice.value = result.role; }, { inline: true })
+                    : h('span', { class: 'meta' }, roles.find(([value]) => value === account.role)?.[1]));
+        }));
+    }
+    showAccounts(rows);
+    return h('section', { class: 'admin-panel' },
+        h('div', { class: 'panel' }, h('h1', { class: 'strip' }, 'Add a user'), h('div', { class: 'panel-body' }, create, credentials)),
+        h('div', { class: 'panel' }, h('h2', { class: 'strip' }, 'User roles'), h('div', { class: 'panel-body' }, accounts)));
+}
+
 function pagination(data, hash, query) {
     const page = Number(query.get('page') || 1);
     const to = n => {
@@ -179,11 +225,11 @@ function manageVersions(id) {
 function masterPanels(id, detail, refresh) {
     const summary = h('section', { class: 'master-ratings', 'aria-label': 'Master ratings' },
         h('h3', {}, 'Master ratings'));
-    const editor = h('section', { class: 'your-rating', 'aria-label': 'Your rating' },
+    const editor = can('review') && h('section', { class: 'your-rating', 'aria-label': 'Your rating' },
         h('h3', { tabindex: -1 }, 'Your rating'));
     if (!detail.version_id) {
         summary.append(h('p', { class: 'empty' }, 'This track has no current master.'));
-        editor.append(h('p', { class: 'empty' }, 'A master is required to rate this track.'));
+        if (editor) editor.append(h('p', { class: 'empty' }, 'A master is required to rate this track.'));
         return [summary, editor];
     }
     const own = detail.own;
@@ -210,9 +256,11 @@ function masterPanels(id, detail, refresh) {
                 h('div', { class: 'review-author' }, h('strong', {}, vote.username),
                     vote.reviewed_at && h('time', { datetime: vote.reviewed_at.replace(' ', 'T') + 'Z' }, date(vote.reviewed_at))),
                 stars(vote.score), vote.comment && h('p', {}, vote.comment)))));
-    if (detail.updated_since_rating) editor.append(badge('Updated since your rating', 'review-status'));
-    editor.append(save);
-    if (remove) editor.append(remove);
+    if (editor) {
+        if (detail.updated_since_rating) editor.append(badge('Updated since your rating', 'review-status'));
+        editor.append(save);
+        if (remove) editor.append(remove);
+    }
     return [summary, editor];
 }
 
@@ -271,7 +319,7 @@ async function library(query, openTrack) {
             h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), status)),
             author, rowTags, activityCell, score,
             h('td', { class: 'catalog-discussion' }, indicator),
-            h('td', { class: 'catalog-actions' }, manageVersions(id)));
+            h('td', { class: 'catalog-actions' }, can('manage') && manageVersions(id)));
         const cell = h('td', { colspan: 8 });
         const discussion = h('tr', { class: 'discussion-row', id: detailId, hidden: true }, cell);
         let loadId = 0;
@@ -313,9 +361,9 @@ async function library(query, openTrack) {
                 masterCaption.replaceChildren(h('strong', {}, detail.version_id ? 'Current master: ' + detail.name : 'No current master'),
                     detail.version_id && h('p', {}, 'Ratings apply to the current master version only.'));
                 const next = masterPanels(id, detail, () => discussion.hidden || loadRatings(true));
-                targets.forEach((target, index) => target.replaceWith(next[index]));
+                targets.forEach((target, index) => next[index] ? target.replaceWith(next[index]) : target.remove());
                 panels = next;
-                if (keepFocus) panels[1].querySelector('h3').focus({ preventScroll: true });
+                if (keepFocus) panels[1]?.querySelector('h3').focus({ preventScroll: true });
                 syncCatalog();
             } catch (error) {
                 if (currentLoad !== loadId || !discussion.isConnected) return;
@@ -332,7 +380,7 @@ async function library(query, openTrack) {
             closeDiscussion?.();
             closeDiscussion = close;
             setOpen(true);
-            thread = discussionView(id, {user: session.user, form, request, onCount: updateCount});
+            thread = discussionView(id, {user: session.user, canReview: can('review'), form, request, onCount: updateCount});
             panels = [h('p', { class: 'discussion-message', role: 'status' }, 'Loading ratings…'), h('div')];
             masterCaption = h('div', { class: 'master-caption' });
             const chips = h('div', { class: 'tags' }, row.tags.map(tagLink));
@@ -350,7 +398,7 @@ async function library(query, openTrack) {
             const tags = h('div', { class: 'discussion-tags' }, h('strong', {}, 'Tags'), chips, addTag);
             cell.replaceChildren(h('div', { class: 'master-discussion' },
                 h('header', { class: 'discussion-toolbar' }, h('h2', {}, 'Master discussion / ratings'),
-                    masterCaption, manageVersions(id)), tags,
+                    masterCaption, can('manage') && manageVersions(id)), can('tag') && tags,
                 h('div', { class: 'discussion-grid' }, h('div', { class: 'rating-columns' }, panels), thread.element)));
             if (focus) thread.focus();
             thread.load();
@@ -391,7 +439,7 @@ async function activity(track, query) {
 }
 
 const transport = player(audio, () => playing, play,
-    version => endpoint('audio', { version, download: 1 }));
+    version => can('download') ? endpoint('audio', { version, download: 1 }) : null);
 $('footer-transport').append(transport.controls(() => playing));
 function syncCatalog() {
     for (const row of view.querySelectorAll('tr[data-version]')) {
@@ -419,13 +467,18 @@ async function render() {
     const [page, id = ''] = route.split('/');
     const query = new URLSearchParams(search);
     $('account-bar').hidden = !session?.user;
-    $('new-track-action').hidden = !session?.user || ['track', 'new', 'activity'].includes(page);
+    $('admin-link').hidden = !can('admin');
+    $('new-track-action').hidden = !can('manage') || ['track', 'new', 'activity', 'admin'].includes(page);
     $('identity').textContent = session?.user?.username || '';
     if (page !== 'track' || workspace?.id !== id || !session?.user) workspace = null;
     try {
         let content;
         if (!session?.user) content = signIn();
-        else if (page === 'track') {
+        else if (page === 'admin') {
+            content = can('admin') ? await adminView() : h('p', { class: 'error', role: 'alert' }, 'Access denied.');
+        } else if ((page === 'new' || page === 'track') && !can('manage')) {
+            content = h('p', { class: 'error', role: 'alert' }, 'Access denied.');
+        } else if (page === 'track') {
             const data = await request('track', { track: id });
             if (requestId !== revision) return;
             if (workspace?.id === id) {
