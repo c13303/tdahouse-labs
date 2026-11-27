@@ -168,8 +168,9 @@ td a { font-weight: 500; }
 .login { width: min(28rem, 100%); margin: 9vh auto 0; padding: 1.2rem; }
 .login h1 { margin-bottom: .9rem; }
 #notice { position: fixed; z-index: 2; top: 64px; right: 24px; padding: .45rem .75rem; border: 1px solid var(--ink); background: var(--lime); }
-#player { position: fixed; z-index: 1; inset: auto 0 0; display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 4fr); gap: .75rem; align-items: center; background: var(--paper); border-top: 2px solid var(--rule); padding: .4rem 24px; }
-.playing { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem; overflow-wrap: anywhere; }
+#player { position: fixed; z-index: 1; inset: auto 0 0; display: grid; gap: .75rem; align-items: center; background: var(--paper); border-top: 2px solid var(--rule); padding: .22rem 24px; }
+.playing { display: grid; min-width: 0; gap: .12rem; }
+.playing > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #playing-version { color: var(--mute); }
 #player .transport { grid-template-columns: auto auto minmax(1rem, 1fr) auto auto auto; }
 #player .transport > a { grid-column: auto; }
@@ -187,7 +188,7 @@ td a { font-weight: 500; }
 @media (max-width: 580px) {
     main, #player { padding-inline: 12px; }
     .top { margin-inline: 12px; }
-    .work-row, .upload-form, #player { grid-template-columns: minmax(0,1fr); }
+    .work-row, .upload-form { grid-template-columns: minmax(0,1fr); }
     .upload-form > button { grid-column: 1; }
 }
 .metadata-controls { position: relative; }
@@ -240,9 +241,9 @@ td a { font-weight: 500; }
 .catalog td .badge { margin: .1rem .25rem .1rem 0; }
 .catalog tr:is([data-playing], [data-expanded]) { background: var(--lime); }
 .catalog-play .play { min-width: 2.44rem; }
-#player { background: var(--ink); color: var(--paper); border-color: var(--ink); min-height: 61px; }
-#player .playing strong { font: 700 1.6rem/1 var(--display); }
-#player #playing-version { color: #e1ded7; }
+#player { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+#player .playing strong { font: 700 1.35rem/1.05 var(--display); }
+#player #playing-version { color: #e1ded7; font-size: .82rem; }
 #player .play { color: var(--ink); background: var(--lime); border-color: var(--lime); min-width: 4.7rem; }
 #player .transport input { accent-color: var(--lime); }
 #player .transport > a { border: 1px solid var(--paper); text-decoration: none; padding: .33rem .55rem; }
@@ -334,9 +335,9 @@ td a { font-weight: 500; }
 .your-rating .inline { margin-top: .45rem; }
 .your-rating .inline button { background: transparent; border: 0; padding-left: 0; text-decoration: underline; text-underline-offset: .18em; }
 .workspace-label { font: 700 1.2rem/1.2 var(--display); text-transform: uppercase; }
-#player .play { font: 700 1.5rem/1 var(--display); text-transform: uppercase; }
+#player .play { font: 700 1.35rem/1 var(--display); padding: .25rem .45rem; text-transform: uppercase; }
 #player .transport { gap: .8rem; }
-#player .transport > a { font: 700 1.22rem/1 var(--display); text-transform: uppercase; }
+#player .transport > a { font: 700 1.15rem/1 var(--display); white-space: nowrap; text-transform: uppercase; }
 #player .volume input { width: clamp(3.2rem, 6vw, 9rem); }
 @media (max-width: 850px) {
     .discussion-grid { grid-template-columns: minmax(0, 1fr); }
@@ -368,12 +369,12 @@ td a { font-weight: 500; }
 .artwork-status { max-width: 19ch; overflow-wrap: anywhere; }
 .artwork-actions:not(:empty) { padding-top: .25rem; }
 .artwork-picker-controls button, .artwork-actions button { padding: .16rem .32rem; font-size: .83rem; }
+body { --record-size: 256px; --player-clearance: 12px; }
 #player {
-    --record-size: 128px;
     grid-template-columns: minmax(11rem, 1fr) minmax(0, 4fr) var(--record-size);
-    min-height: 98px;
+    min-height: 49px;
 }
-#vinyl { position: relative; width: var(--record-size); align-self: stretch; }
+#vinyl { position: relative; width: var(--record-size); align-self: stretch; pointer-events: none; }
 .record {
     position: absolute;
     inset: auto 0 0;
@@ -397,24 +398,26 @@ td a { font-weight: 500; }
 }
 #vinyl[data-spinning] .record { animation-play-state: running; }
 @keyframes record-turn { to { transform: rotate(1turn); } }
-body:has(#player:not([hidden])) main { padding-bottom: 150px; }
+body:has(#player:not([hidden])) main { padding-bottom: calc(var(--record-size) + var(--player-clearance)); }
 @media (prefers-reduced-motion: reduce) {
     .record { animation: none; }
 }
 @media (max-width: 850px) {
-    #player { --record-size: 88px; min-height: 77px; }
+    body { --record-size: 176px; }
     .track-artwork .artwork-picker { align-items: start; }
 }
 @media (max-width: 700px) {
-    #player { grid-template-columns: minmax(0, 1fr) var(--record-size); gap: .35rem .65rem; }
-    #vinyl { grid-area: 1 / 2 / 3 / 3; }
+    body { --player-clearance: 76px; }
+    #player { grid-template-columns: minmax(0, 1fr); gap: .18rem; }
+    #player .playing { grid-template-columns: minmax(0, auto) minmax(0, 30%); justify-content: start; align-items: baseline; gap: .5rem; }
+    #vinyl { position: absolute; right: 12px; bottom: calc(100% + 4px); }
     #player .transport { gap: .35rem; }
     .track-heading { grid-template-columns: minmax(0, 1fr); }
     .track-artwork { justify-self: start; }
 }
 @media (max-width: 470px) {
-    #player { --record-size: 64px; }
-    body:has(#player:not([hidden])) main { padding-bottom: 175px; }
-    #player .transport { grid-template-columns: auto auto minmax(1rem, 1fr) auto; }
-    #player .transport > a { grid-column: 3 / -1; justify-self: end; }
+    body { --record-size: 128px; }
+    #player .play { min-width: 3.25rem; }
+    #player .transport { font-size: .8rem; }
+    #player .volume input { width: 2.65rem; }
 }
