@@ -43,6 +43,8 @@ button:hover:not(:disabled), .inspector-actions > a:hover { background: #eeede7;
     gap: 2rem;
     border-bottom: 2px solid var(--ink);
 }
+.brand-group { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem clamp(.7rem, 1.5vw, 1.6rem); min-width: 0; }
+#new-track-action { border-left: 1px solid var(--rule); padding: .25rem 0 .25rem clamp(.7rem, 1.5vw, 1.6rem); }
 .brand { flex: none; font: 900 clamp(2rem, 3.65vw, 4.2rem)/.95 var(--display); letter-spacing: .055em; text-decoration: none; text-transform: uppercase; }
 .brand strong { padding: 0 .22em .06em; background: var(--lime); }
 .mark { display: inline-flex; align-items: stretch; justify-content: space-between; width: .75em; height: .76em; margin-right: .36em; vertical-align: -.04em; }
@@ -205,13 +207,17 @@ td a { font-weight: 500; }
 .filter-actions { display: flex; align-items: end; gap: clamp(.65rem, 1.55vw, 1.7rem); flex-wrap: wrap; }
 .filter-fields .field > span, .filter-actions > a, .filter-actions > button { font: 700 1.2rem/1.15 var(--display); text-transform: uppercase; }
 .filter-actions > a, .filter-actions > button { padding: .4rem .65rem; white-space: nowrap; }
-.filter-actions > .new-track {
+.new-track {
+    display: inline-block;
+    white-space: nowrap;
+    text-transform: uppercase;
+    font: 700 1.55rem/1.1 var(--display);
     border: 1px solid var(--rule);
     border-radius: 2px;
     padding: .4rem .75rem;
-    font-size: 1.55rem;
     text-decoration: none;
 }
+.new-track:hover { filter: brightness(.94); }
 .catalog thead { color: var(--paper); background: var(--ink); }
 .catalog th { font: 700 1.12rem/1.25 var(--display); white-space: nowrap; }
 .catalog th a { text-decoration: none; }

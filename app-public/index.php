@@ -16,7 +16,12 @@ header('Cache-Control: no-store');
 </head>
 <body>
 <header class="top">
-    <a class="brand" href="#library"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>TDAHouse <strong>Labs</strong></a>
+    <div class="brand-group">
+        <a class="brand" href="#library"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>TDAHouse <strong>Labs</strong></a>
+        <div id="new-track-action" hidden>
+            <a href="#new" class="primary new-track"><span aria-hidden="true">+ </span>New track</a>
+        </div>
+    </div>
     <div id="account-bar" hidden>
         <form id="global-search" role="search"><input id="search" type="search" aria-label="Search library" placeholder="Search tracks, versions, tags…" maxlength="200"><kbd aria-hidden="true">[/]</kbd></form>
         <span id="identity"></span>

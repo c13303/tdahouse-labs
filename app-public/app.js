@@ -231,8 +231,7 @@ async function library(query) {
         field('Author', select('author', [['','All authors'], ...authors.rows.map(name => [name,name])], value('author'))),
         field('Tags', text('tags', value('tags'), { maxlength: 512, placeholder: 'Comma-separated tags…' })),
         field('Min. rating', select('rating', [['','Any rating'], ...[1,2,3,4,5].map(n => [n,n + ' / 5'])], value('rating')))),
-    h('div', { class: 'filter-actions' }, h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library'),
-        h('a', { href: '#new', class: 'primary new-track' }, h('span', { 'aria-hidden': 'true' }, '+ '), 'New track')));
+    h('div', { class: 'filter-actions' }, h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library')));
     const sortable = (label, sort, alternate = '') => {
         const next = new URLSearchParams(query);
         const selected = value('sort') === sort;
@@ -407,6 +406,7 @@ async function render() {
     const [page, id = ''] = route.split('/');
     const query = new URLSearchParams(search);
     $('account-bar').hidden = !session?.user;
+    $('new-track-action').hidden = !session?.user || ['track', 'new', 'activity'].includes(page);
     $('identity').textContent = session?.user?.username || '';
     if (page !== 'track' || workspace?.id !== id || !session?.user) workspace = null;
     try {
