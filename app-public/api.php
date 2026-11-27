@@ -51,6 +51,10 @@ try {
             jsonResponse([]);
             return;
         }
+        if ($action === 'reset_user_password') {
+            jsonResponse(resetAccountPassword($user));
+            return;
+        }
         session_write_close();
         if ($action === 'create_user') {
             jsonResponse(createAccount($user), 201);

@@ -189,6 +189,13 @@ async function adminView() {
                 }
             }));
     });
+    const reset = form('reset_user_password', 'Save password', [
+        field('Account username', text('username', '', { required: true, maxlength: 64, autocomplete: 'off' })),
+        field('New password', text('password', '', { type: 'password', required: true, autocomplete: 'new-password' })),
+    ], ({ username }) => {
+        reset.reset();
+        notice('Password updated for ' + username + '.');
+    });
     const accounts = h('div', { class: 'admin-accounts' });
     function showAccounts(rows) {
         accounts.replaceChildren(...rows.map(account => {
@@ -204,6 +211,7 @@ async function adminView() {
     showAccounts(rows);
     return h('section', { class: 'admin-panel' },
         h('div', { class: 'panel' }, h('h1', { class: 'strip' }, 'Add a user'), h('div', { class: 'panel-body' }, create, credentials)),
+        h('div', { class: 'panel' }, h('h2', { class: 'strip' }, 'Change a password'), h('div', { class: 'panel-body' }, reset)),
         h('div', { class: 'panel' }, h('h2', { class: 'strip' }, 'User roles'), h('div', { class: 'panel-body' }, accounts)));
 }
 
@@ -397,7 +405,7 @@ async function library(query, openTrack) {
             }, { inline: true });
             const tags = h('div', { class: 'discussion-tags' }, h('strong', {}, 'Tags'), chips, addTag);
             cell.replaceChildren(h('div', { class: 'master-discussion' },
-                h('header', { class: 'discussion-toolbar' }, h('h2', {}, 'Master discussion / ratings'),
+                h('header', { class: 'discussion-toolbar' }, h('h2', {}, row.title),
                     masterCaption, can('manage') && manageVersions(id)), can('tag') && tags,
                 h('div', { class: 'discussion-grid' }, h('div', { class: 'rating-columns' }, panels), thread.element)));
             if (focus) thread.focus();

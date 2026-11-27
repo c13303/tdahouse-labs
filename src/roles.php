@@ -67,3 +67,23 @@ function updateAccountRole(array $admin): array
     sql("UPDATE users SET role=? WHERE id=? AND disabled=0 AND hidden_from_authors=0", [$role,$id]);
     return ['user_id'=>$id, 'role'=>$role];
 }
+
+function resetAccountPassword(array $admin): array
+{
+    requirePermission($admin, 'admin');
+    $name = strtolower(required('username', 64));
+    $password = input('password', 256, false);
+    if ($password === '') {
+        fail(422, 'Enter a new password.');
+    }
+    $account = sql('SELECT id,username FROM users WHERE username=?', [$name])->fetch();
+    if (!$account) {
+        fail(404, 'Account not found.');
+    }
+    $hash = password_hash($password, PASSWORD_ARGON2ID);
+    sql('UPDATE users SET password_hash=? WHERE id=?', [$hash,$account['id']]);
+    if ((int) $account['id'] === (int) $admin['id']) {
+        $_SESSION['password_stamp'] = hash('sha256', $hash);
+    }
+    return ['username'=>$account['username']];
+}
