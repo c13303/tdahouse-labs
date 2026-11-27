@@ -131,17 +131,36 @@ function queueVideo(array $user): array
     }
 }
 
+final class VideoExportCanceled extends RuntimeException {}
+
+function cancelVideo(array $user): array
+{
+    requirePermission($user, 'download');
+    requirePermission($user, 'manage');
+    $id = identifier('id');
+    $track = identifier('track');
+    if (sql("DELETE FROM video_exports WHERE id=? AND track_id=? AND state IN ('queued','generating')",
+        [$id,$track])->rowCount() === 0) {
+        fail(409, 'This export is no longer queued or generating.');
+    }
+    return ['id'=>$id];
+}
+
 function completeVideoExport(array $job): array
 {
     db()->beginTransaction();
     try {
         videoSource((int) $job['track_id'], (int) $job['version_id'], true);
+        if (sql("UPDATE video_exports SET state='completed',progress=100,completed_at=UTC_TIMESTAMP()
+            WHERE id=? AND state='generating'", [$job['id']])->rowCount() === 0) {
+            throw new VideoExportCanceled();
+        }
         $matching = "track_id=? AND version_id=? AND artwork_key <=> ? AND preset=? AND start_ms=?
             AND duration_ms=? AND background=? AND state='completed' AND id<>?";
         $params = [$job['track_id'],$job['version_id'],$job['artwork_key'],$job['preset'],$job['start_ms'],
             $job['duration_ms'],$job['background'],$job['id']];
         $previous = sql("SELECT file_key FROM video_exports WHERE $matching FOR UPDATE", $params)->fetchAll(PDO::FETCH_COLUMN);
-        sql("UPDATE video_exports SET state='completed',progress=100,completed_at=UTC_TIMESTAMP() WHERE id=?", [$job['id']]);
+
         if ($previous) {
             sql("DELETE FROM video_exports WHERE $matching", $params);
         }

@@ -110,7 +110,8 @@ It prepares one high-resolution GD PNG, renders with bounded FFmpeg threads and
 an execution timeout, then atomically renames the MP4 before marking it
 available. The worker's filesystem lock prevents overlapping encodes and is
 inherited by FFmpeg to cover worker interruption. A later invocation marks an
-abandoned job failed so it can be retried. Failures go to CLI stderr, which cron
+abandoned job failed so it can be retried. Canceling a queued or active export
+removes the job, stops FFmpeg if running and removes its scratch files. Failures go to CLI stderr, which cron
 can deliver through the host's configured cron logging or mail.
 
 Authenticated library, track and video settings or export reads can trigger

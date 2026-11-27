@@ -52,7 +52,7 @@ function drawVideoRecord(?string $artwork, int $size, string $path): void
     }
 }
 
-function encodeVideo(array $job, string $audio, string $image, string $output, $lock, callable $progress): void
+function encodeVideo(array $job, string $audio, string $image, string $output, $lock, callable $progress, callable $checkActive): void
 {
     [$width, $height] = VIDEO_PRESETS[$job['preset']];
     $size = videoRecordSize($job['preset']);
@@ -74,13 +74,35 @@ function encodeVideo(array $job, string $audio, string $image, string $output, $
         throw new RuntimeException('FFmpeg could not start.');
     }
     $last = -1;
+    $buffer = '';
+    $nextCheck = 0;
+    stream_set_blocking($pipes[1], false);
     try {
-        while (($line = fgets($pipes[1])) !== false) {
-            if (preg_match('/\Aout_time_us=(\d+)/', $line, $match)) {
-                $percent = min(99, (int) floor((int) $match[1] / ($job['duration_ms'] * 10)));
-                if ($percent > $last) {
-                    $progress($percent);
-                    $last = $percent;
+        while (!feof($pipes[1])) {
+            $now = hrtime(true);
+            if ($now >= $nextCheck) {
+                $checkActive();
+                $nextCheck = $now + 1000000000;
+            }
+            $read = [$pipes[1]];
+            $write = $except = null;
+            $ready = stream_select($read, $write, $except, 1);
+            if ($ready === false) {
+                throw new RuntimeException('FFmpeg progress could not be read.');
+            }
+            if ($ready === 0) {
+                continue;
+            }
+            $buffer .= fread($pipes[1], 8192);
+            $lines = explode("\n", $buffer);
+            $buffer = array_pop($lines);
+            foreach ($lines as $line) {
+                if (preg_match('/\Aout_time_us=(\d+)/', $line, $match)) {
+                    $percent = min(99, (int) floor((int) $match[1] / ($job['duration_ms'] * 10)));
+                    if ($percent > $last) {
+                        $progress($percent);
+                        $last = $percent;
+                    }
                 }
             }
         }

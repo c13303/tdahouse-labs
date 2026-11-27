@@ -11,7 +11,13 @@ function renderVideoJob(array $job, $lock): void
     $base = videoDirectory() . '/' . $job['file_key'];
     $final = videoPath($job['file_key']);
     $failure = 'Video generation failed. Try generating it again.';
+    $checkActive = function () use ($job): void {
+        if (!sql("SELECT 1 FROM video_exports WHERE id=? AND state='generating'", [$job['id']])->fetchColumn()) {
+            throw new VideoExportCanceled();
+        }
+    };
     try {
+        $checkActive();
         $source = videoSource((int) $job['track_id'], (int) $job['version_id']);
         if ($source['artwork_key'] !== $job['artwork_key']) {
             $failure = 'Track artwork changed. Generate a video with the current artwork.';
@@ -23,12 +29,16 @@ function renderVideoJob(array $job, $lock): void
             throw new RuntimeException('Insufficient video storage.');
         }
         drawVideoRecord($job['artwork_key'], videoRecordSize($job['preset']), $base . '.png');
+        $checkActive();
         encodeVideo($job, audioPath($source['file_key']), $base . '.png', $base . '.part', $lock,
-            fn(int $percent) => sql("UPDATE video_exports SET progress=? WHERE id=?", [$percent,$job['id']]));
+            fn(int $percent) => sql("UPDATE video_exports SET progress=? WHERE id=?", [$percent,$job['id']]), $checkActive);
+        $checkActive();
         if (!rename($base . '.part', $final)) {
             throw new RuntimeException('Video publish failed.');
         }
         $previous = completeVideoExport($job);
+    } catch (VideoExportCanceled) {
+        @unlink($final);
     } catch (Throwable $error) {
         @unlink($final);
         if ($error instanceof HttpError) {
@@ -61,8 +71,9 @@ try {
     sql("UPDATE video_exports SET state='failed',error='Generation was interrupted. Try again.' WHERE state='generating'");
     $deadline = time() + 50;
     while (time() < $deadline && ($job = sql("SELECT * FROM video_exports WHERE state='queued' ORDER BY id LIMIT 1")->fetch())) {
-        sql("UPDATE video_exports SET state='generating' WHERE id=?", [$job['id']]);
-        renderVideoJob($job, $lock);
+        if (sql("UPDATE video_exports SET state='generating' WHERE id=? AND state='queued'", [$job['id']])->rowCount()) {
+            renderVideoJob($job, $lock);
+        }
     }
 } catch (Throwable $error) {
     error_log('Video worker failed (' . $error::class . ', ' . basename($error->getFile()) . ':' . $error->getLine() . ').');

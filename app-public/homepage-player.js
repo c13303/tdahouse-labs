@@ -3,6 +3,7 @@ import { player, recordArtwork, bindRecordPlayback, timecode } from './player.js
 
 const SECONDS_PER_REVOLUTION = 10;
 const FULL_TURN = 2 * Math.PI;
+const SCRUB_INTERVAL_MS = 100;
 
 export function publicHomepagePlayer(tracks, notice) {
     const audio = h('audio', { preload: 'metadata' });
@@ -32,7 +33,7 @@ export function publicHomepagePlayer(tracks, notice) {
         audio.preservesPitch = false;
         if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = false;
         if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = false;
-        audio.playbackRate = rate;
+        if (!drag) audio.playbackRate = rate;
         recordAnimation()?.updatePlaybackRate(rate);
     }
 
@@ -77,12 +78,14 @@ export function publicHomepagePlayer(tracks, notice) {
     const controls = transport.controls(() => selection, [previous, next]);
     const seek = controls.querySelector('input[type="range"]');
     const elapsed = seek.previousElementSibling;
+    const toggle = controls.querySelector('.play');
 
     function previewSeek() {
         if (!drag) return;
         seek.disabled = true;
         seek.value = drag.target;
         elapsed.textContent = timecode(drag.target);
+        toggle.textContent = 'Play';
     }
 
     function sync() {
@@ -96,10 +99,36 @@ export function publicHomepagePlayer(tracks, notice) {
         return Math.hypot(x, y) < 8 ? null : Math.atan2(y, x);
     }
 
+    function scrubAudio(turns, now) {
+        const current = drag;
+        const elapsed = Math.max(1, now - current.lastMovement);
+        current.lastMovement = now;
+        audio.playbackRate = Math.max(0.5, Math.min(3, Math.abs(turns) * SECONDS_PER_REVOLUTION * 1000 / elapsed));
+        clearTimeout(current.idleTimer);
+        current.idleTimer = setTimeout(() => {
+            if (drag === current) audio.pause();
+        }, SCRUB_INTERVAL_MS);
+
+        if (current.target >= audio.duration) {
+            audio.pause();
+            return;
+        }
+        if (now - current.lastSeek >= SCRUB_INTERVAL_MS) {
+            audio.currentTime = current.target;
+            current.lastSeek = now;
+            // A pause, seek or track change may interrupt this request.
+            if (audio.paused) audio.play().catch(() => {});
+        }
+    }
+
     function finishDrag(commit) {
         if (!drag) return;
-        const { pointer, target, resume } = drag;
+        const { pointer, target, resume, idleTimer } = drag;
+        clearTimeout(idleTimer);
+        audio.pause();
         drag = null;
+        applyPitch();
+        vinyl.removeAttribute('data-spinning');
         vinyl.removeAttribute('data-dragging');
         if (record.hasPointerCapture(pointer)) record.releasePointerCapture(pointer);
         if (commit && Number.isFinite(audio.duration) && !audio.error) {
@@ -121,6 +150,7 @@ export function publicHomepagePlayer(tracks, notice) {
         drag = {
             pointer: event.pointerId, center, angle, animation, animationTime, period: animation.effect.getTiming().duration,
             target: audio.currentTime, resume: !audio.paused && !audio.ended,
+            lastMovement: event.timeStamp, lastSeek: -Infinity,
         };
         record.setPointerCapture(event.pointerId);
         vinyl.setAttribute('data-dragging', '');
@@ -140,6 +170,7 @@ export function publicHomepagePlayer(tracks, notice) {
             drag.animationTime = (((drag.animationTime + turns * period) % period) + period) % period;
             drag.animation.currentTime = drag.animationTime;
             drag.target = Math.max(0, Math.min(audio.duration, drag.target + turns * SECONDS_PER_REVOLUTION));
+            if (turns && event.type === 'pointermove') scrubAudio(turns, event.timeStamp);
             previewSeek();
         }
         drag.angle = angle;
@@ -167,7 +198,7 @@ export function publicHomepagePlayer(tracks, notice) {
         applyPitch();
     });
     audio.addEventListener('loadstart', applyPitch);
-    audio.addEventListener('ended', () => { if (!drag) select(1); });
+    audio.addEventListener('ended', () => { if (!drag && audio.ended) select(1); });
     audio.addEventListener('error', () => {
         finishDrag(false);
         transport.sync();

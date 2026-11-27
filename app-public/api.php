@@ -94,6 +94,10 @@ try {
             jsonResponse($action === 'queue_video' ? queueVideo($user) : videoSettings($user, true));
             return;
         }
+        if ($action === 'cancel_video') {
+            jsonResponse(cancelVideo($user));
+            return;
+        }
         if ($action === 'purge_videos') {
             jsonResponse(purgeVideos($user));
             return;

@@ -239,6 +239,25 @@ export function videoExportPanel(track, ctx) {
         }
     }
 
+    const canceling = new Set();
+    async function cancel(job) {
+        if (canceling.has(job.id)) return;
+        canceling.add(job.id);
+        const key = selectionKey;
+        const payload = new FormData();
+        payload.set('track', track);
+        payload.set('id', job.id);
+        try {
+            await ctx.request('cancel_video', null, payload);
+            if (key === selectionKey) status.textContent = 'Video export canceled.';
+        } catch (error) {
+            if (key === selectionKey) status.textContent = error.message;
+        } finally {
+            if (element.isConnected) await refresh();
+            canceling.delete(job.id);
+        }
+    }
+
     function group(title, rows) {
         if (!rows.length) return null;
         return h('section', {}, h('h3', {}, title), ...rows.map(job => {
@@ -255,8 +274,11 @@ export function videoExportPanel(track, ctx) {
             } else {
                 detail = h('div', {}, job.state === 'queued' ? 'Queued' : job.error);
             }
+            const pending = job.state === 'queued' || job.state === 'generating';
+            const remove = pending && button('Cancel', () => cancel(job));
             return h('div', { class: 'video-job' }, h('strong', {}, name),
-                h('small', {}, range, Number(job.current_artwork) ? '' : ' · Previous artwork'), detail);
+                h('small', {}, range, Number(job.current_artwork) ? '' : ' · Previous artwork'), detail,
+                remove && h('div', { class: 'actions' }, remove));
         }));
     }
 
