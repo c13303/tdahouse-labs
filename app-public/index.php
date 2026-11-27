@@ -14,8 +14,8 @@ header('Cache-Control: no-store');
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="mobile.css" media="(max-width: 768px)">
-<link rel="stylesheet" href="homepage-player.css">
-<script type="module" src="app.js"></script>
+<link rel="stylesheet" href="homepage-player.css?v=pitch-dot">
+<script type="module" src="app.js?v=vinyl-seek"></script>
 </head>
 <body>
 <header class="top">

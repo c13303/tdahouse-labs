@@ -1,9 +1,12 @@
 import { h, button } from './ui.js';
-import { player, recordArtwork, bindRecordPlayback } from './player.js';
+import { player, recordArtwork, bindRecordPlayback, timecode } from './player.js';
+
+const SECONDS_PER_REVOLUTION = 10;
+const FULL_TURN = 2 * Math.PI;
 
 export function publicHomepagePlayer(tracks, notice) {
     const audio = h('audio', { preload: 'metadata' });
-    const record = h('div', { class: 'record' }, h('img', { alt: '', hidden: true }));
+    const record = h('div', { class: 'record' }, h('img', { alt: '', hidden: true, draggable: 'false' }));
     const vinyl = h('div', { class: 'homepage-vinyl', 'aria-hidden': 'true' }, record);
     const showArtwork = recordArtwork(vinyl);
     bindRecordPlayback(audio, vinyl);
@@ -16,6 +19,9 @@ export function publicHomepagePlayer(tracks, notice) {
     let started = false;
     let active = true;
     let load = 0;
+    let drag;
+
+    const recordAnimation = () => record.getAnimations().find(animation => animation.animationName === 'record-turn');
 
     function applyPitch() {
         const percent = Number(pitch.value);
@@ -27,7 +33,7 @@ export function publicHomepagePlayer(tracks, notice) {
         if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = false;
         if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = false;
         audio.playbackRate = rate;
-        record.getAnimations().find(animation => animation.animationName === 'record-turn')?.updatePlaybackRate(rate);
+        recordAnimation()?.updatePlaybackRate(rate);
     }
 
     function play() {
@@ -42,6 +48,7 @@ export function publicHomepagePlayer(tracks, notice) {
     }
 
     function select(offset = 0) {
+        finishDrag(false);
         load++;
         index = (index + offset + tracks.length) % tracks.length;
         const track = tracks[index];
@@ -60,6 +67,7 @@ export function publicHomepagePlayer(tracks, notice) {
     next.setAttribute('aria-label', 'Next track');
     previous.disabled = next.disabled = tracks.length === 1;
     const transport = player(audio, () => selection, () => {
+        if (drag) return;
         if (audio.paused) {
             if (audio.error) audio.load();
             applyPitch();
@@ -67,14 +75,101 @@ export function publicHomepagePlayer(tracks, notice) {
         } else audio.pause();
     }, () => null);
     const controls = transport.controls(() => selection, [previous, next]);
+    const seek = controls.querySelector('input[type="range"]');
+    const elapsed = seek.previousElementSibling;
+
+    function previewSeek() {
+        if (!drag) return;
+        seek.disabled = true;
+        seek.value = drag.target;
+        elapsed.textContent = timecode(drag.target);
+    }
+
+    function sync() {
+        transport.sync();
+        previewSeek();
+    }
+
+    function pointerAngle(event, center) {
+        const x = event.clientX - center.x;
+        const y = event.clientY - center.y;
+        return Math.hypot(x, y) < 8 ? null : Math.atan2(y, x);
+    }
+
+    function finishDrag(commit) {
+        if (!drag) return;
+        const { pointer, target, resume } = drag;
+        drag = null;
+        vinyl.removeAttribute('data-dragging');
+        if (record.hasPointerCapture(pointer)) record.releasePointerCapture(pointer);
+        if (commit && Number.isFinite(audio.duration) && !audio.error) {
+            if (audio.currentTime !== target) audio.currentTime = target;
+            if (resume) play();
+        }
+        sync();
+    }
+
+    record.addEventListener('dragstart', event => event.preventDefault());
+    record.addEventListener('pointerdown', event => {
+        if (drag || event.button !== 0 || !Number.isFinite(audio.duration) || audio.error) return;
+        const animation = recordAnimation();
+        if (!animation) return;
+        const bounds = vinyl.getBoundingClientRect();
+        const center = { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+        const angle = pointerAngle(event, center);
+        const animationTime = Number(animation.currentTime);
+        drag = {
+            pointer: event.pointerId, center, angle, animation, animationTime, period: animation.effect.getTiming().duration,
+            target: audio.currentTime, resume: !audio.paused && !audio.ended,
+        };
+        record.setPointerCapture(event.pointerId);
+        vinyl.setAttribute('data-dragging', '');
+        vinyl.removeAttribute('data-spinning');
+        audio.pause();
+        animation.currentTime = animationTime;
+        previewSeek();
+    });
+
+    function moveDrag(event) {
+        if (drag?.pointer !== event.pointerId) return;
+        const angle = pointerAngle(event, drag.center);
+        if (angle !== null && drag.angle !== null) {
+            const difference = angle - drag.angle;
+            const turns = Math.atan2(Math.sin(difference), Math.cos(difference)) / FULL_TURN;
+            const { period } = drag;
+            drag.animationTime = (((drag.animationTime + turns * period) % period) + period) % period;
+            drag.animation.currentTime = drag.animationTime;
+            drag.target = Math.max(0, Math.min(audio.duration, drag.target + turns * SECONDS_PER_REVOLUTION));
+            previewSeek();
+        }
+        drag.angle = angle;
+    }
+
+    record.addEventListener('pointermove', moveDrag);
+    record.addEventListener('pointerup', event => {
+        if (drag?.pointer !== event.pointerId) return;
+        moveDrag(event);
+        finishDrag(true);
+    });
+    for (const event of ['pointercancel', 'lostpointercapture']) {
+        record.addEventListener(event, ended => {
+            if (drag?.pointer === ended.pointerId) finishDrag(true);
+        });
+    }
+    // Shared transport updates can arrive while a drag previews an uncommitted seek.
+    for (const event of ['play', 'pause', 'ended', 'timeupdate', 'durationchange', 'volumechange', 'emptied']) {
+        audio.addEventListener(event, previewSeek);
+    }
+
     pitch.addEventListener('input', applyPitch);
     pitch.addEventListener('dblclick', () => {
         pitch.value = '0';
         applyPitch();
     });
     audio.addEventListener('loadstart', applyPitch);
-    audio.addEventListener('ended', () => select(1));
+    audio.addEventListener('ended', () => { if (!drag) select(1); });
     audio.addEventListener('error', () => {
+        finishDrag(false);
         transport.sync();
         if (active) notice('This audio is unavailable.');
     });
@@ -82,16 +177,17 @@ export function publicHomepagePlayer(tracks, notice) {
         h('div', { class: 'homepage-deck' }, vinyl,
             h('div', { class: 'homepage-pitch' },
                 h('label', { for: 'homepage-pitch' }, 'Pitch'),
-                h('span', {}, '+12%'),
+                h('span', {}, '-12%'),
                 h('div', { class: 'homepage-pitch-slider' }, pitch, value),
-                h('span', {}, '-12%'))),
+                h('span', {}, '+12%'))),
         title, controls);
     select();
     return {
         element,
-        sync: transport.sync,
+        sync,
         stop() {
             active = false;
+            finishDrag(false);
             audio.pause();
             audio.removeAttribute('src');
             audio.load();

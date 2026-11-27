@@ -22,8 +22,18 @@
     align-items: center;
     gap: var(--deck-gap);
 }
-.homepage-vinyl .record { position: relative; inset: auto; }
+.homepage-vinyl .record {
+    position: relative;
+    inset: auto;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
 .homepage-vinyl[data-spinning] .record { animation-play-state: running; }
+.homepage-vinyl[data-dragging] .record { animation-play-state: paused; cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) {
+    .homepage-player .homepage-vinyl .record { animation: record-turn 8s linear infinite paused; }
+}
 .homepage-pitch {
     align-self: stretch;
     max-height: 300px;
@@ -45,15 +55,36 @@
     gap: .2rem;
 }
 .homepage-pitch input {
+    appearance: none;
     writing-mode: vertical-lr;
-    direction: rtl;
+    direction: ltr;
     width: 26px;
     height: 100%;
     margin: 0;
     padding: 0;
     border: 0;
-    accent-color: var(--ink);
+    background: linear-gradient(var(--rule), var(--rule)) center / 2px 100% no-repeat;
     cursor: ns-resize;
+}
+.homepage-pitch input::-webkit-slider-runnable-track {
+    width: 12px;
+    background: transparent;
+}
+.homepage-pitch input::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--ink);
+}
+.homepage-pitch input::-moz-range-track,
+.homepage-pitch input::-moz-range-progress { background: transparent; }
+.homepage-pitch input::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
 }
 .homepage-track-title {
     padding-inline-end: calc(var(--pitch-width) + var(--deck-gap));

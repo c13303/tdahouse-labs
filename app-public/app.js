@@ -5,7 +5,7 @@ import { discussionView } from './discussion.js';
 import { notificationCenter } from './notifications.js';
 import { mobileApp, mobileViewport } from './mobile.js';
 import { player, recordArtwork, bindRecordPlayback } from './player.js';
-import { publicHomepagePlayer } from './homepage-player.js';
+import { publicHomepagePlayer } from './homepage-player.js?v=vinyl-seek';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
