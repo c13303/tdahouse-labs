@@ -1,4 +1,4 @@
-import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput } from './ui.js';
+import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref } from './ui.js';
 import { trackView, createView } from './track.js';
 import { events } from './events.js';
 import { discussionView } from './discussion.js';
@@ -178,9 +178,9 @@ function manageVersions(id) {
 
 function masterPanels(id, detail, refresh) {
     const summary = h('section', { class: 'master-ratings', 'aria-label': 'Master ratings' },
-        h('h2', { class: 'strip' }, 'Master ratings'));
+        h('h3', {}, 'Master ratings'));
     const editor = h('section', { class: 'your-rating', 'aria-label': 'Your rating' },
-        h('h2', { class: 'strip', tabindex: -1 }, 'Your rating'));
+        h('h3', { tabindex: -1 }, 'Your rating'));
     if (!detail.version_id) {
         summary.append(h('p', { class: 'empty' }, 'This track has no current master.'));
         editor.append(h('p', { class: 'empty' }, 'A master is required to rate this track.'));
@@ -196,11 +196,13 @@ function masterPanels(id, detail, refresh) {
         { inline: true, confirm: 'Delete your rating and comment?' });
     const distribution = Array(6).fill(0);
     for (const vote of detail.ratings) distribution[vote.score]++;
-    summary.append(h('div', { class: 'master-caption' }, h('strong', {}, 'Current master: ', detail.name),
-        h('p', {}, detail.votes ? rating(detail.average, detail.votes) : 'No ratings yet')),
+    summary.append(detail.votes
+        ? h('p', { class: 'rating-average' }, h('strong', {}, '★ ' + Number(detail.average).toFixed(1) + ' / 5'),
+            h('span', {}, '(' + detail.votes + (detail.votes === 1 ? ' rating)' : ' ratings)')))
+        : h('p', { class: 'empty' }, 'No ratings yet'),
         h('div', { class: 'rating-distribution', 'aria-label': 'Rating distribution' },
             [5, 4, 3, 2, 1].map(score => h('div', {},
-                h('span', {}, score + ' ★'),
+                h('span', {}, score, ' ', h('span', { class: 'distribution-star', 'aria-hidden': 'true' }, '★')),
                 h('meter', { min: 0, max: detail.votes || 1, value: distribution[score], 'aria-label': score + ' stars' }),
                 h('span', {}, distribution[score])))),
         h('div', { class: 'reviews', tabindex: detail.votes ? 0 : null, 'aria-label': 'Individual reviews' },
@@ -208,7 +210,6 @@ function masterPanels(id, detail, refresh) {
                 h('div', { class: 'review-author' }, h('strong', {}, vote.username),
                     vote.reviewed_at && h('time', { datetime: vote.reviewed_at.replace(' ', 'T') + 'Z' }, date(vote.reviewed_at))),
                 stars(vote.score), vote.comment && h('p', {}, vote.comment)))));
-    editor.append(h('p', { class: 'meta' }, 'Ratings apply to the current master only.'));
     if (detail.updated_since_rating) editor.append(badge('Updated since your rating', 'review-status'));
     editor.append(save);
     if (remove) editor.append(remove);
@@ -216,30 +217,22 @@ function masterPanels(id, detail, refresh) {
 }
 
 async function library(query) {
-    const mode = query.get('mode') === 'versions' ? 'versions' : 'tracks';
-    const toMode = mode => {
-        const next = new URLSearchParams(query);
-        next.set('mode', mode);
-        next.delete('page');
-        return '#library?' + next;
-    };
     const [data, authors] = await Promise.all([request('library', Object.fromEntries(query)), request('authors')]);
     const value = key => query.get(key) || '';
-    const filters = h('form', { class: 'filters', onsubmit: event => {
+    const filters = h('form', { class: 'filters', 'aria-label': 'Library filters', onsubmit: event => {
         event.preventDefault();
-        const params = new URLSearchParams({ mode });
+        const params = new URLSearchParams();
+        if (value('sort')) params.set('sort', value('sort'));
         for (const [key, val] of new FormData(event.currentTarget)) if (val) params.set(key, val);
-        location.hash = '#library?' + params;
+        location.hash = '#library' + (params.size ? '?' + params : '');
     } },
-    h('div', { class: 'filter-fields' }, field('Search', text('q', value('q'), { type: 'search', maxlength: 200, placeholder: 'Track or version' })),
-    field('Author', select('author', [['','All authors'], ...authors.rows.map(name => [name,name])], value('author'))),
-    field('Tags', text('tags', value('tags'), { maxlength: 512, placeholder: 'Comma-separated tags' })),
-    field('From', text('after', value('after'), { type: 'date' })),
-    field('Through', text('before', value('before'), { type: 'date' })),
-    field('Min. rating', select('rating', [['','Any rating'], ...[1,2,3,4,5].map(n => [n,n + ' / 5'])], value('rating')))),
-    h('div', { class: 'filter-actions' }, field('Sort', select('sort', [['','Newest'],['oldest','Oldest'],['rating','Highest rated'],['author','Author'],['title','Title'],['tags','Tags']], value('sort'))),
-    h('label', { class: 'check' }, text('master','1',{ type: 'checkbox', checked: value('master') === '1' }), 'Master only'),
-    h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library?mode=' + mode)));
+    h('div', { class: 'filter-fields' },
+        field('Search', text('q', value('q'), { type: 'search', maxlength: 200, placeholder: 'Track or version…' })),
+        field('Author', select('author', [['','All authors'], ...authors.rows.map(name => [name,name])], value('author'))),
+        field('Tags', text('tags', value('tags'), { maxlength: 512, placeholder: 'Comma-separated tags…' })),
+        field('Min. rating', select('rating', [['','Any rating'], ...[1,2,3,4,5].map(n => [n,n + ' / 5'])], value('rating')))),
+    h('div', { class: 'filter-actions' }, h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library'),
+        h('a', { href: '#new', class: 'primary new-track' }, h('span', { 'aria-hidden': 'true' }, '+ '), 'New track')));
     const sortable = (label, sort, alternate = '') => {
         const next = new URLSearchParams(query);
         const selected = value('sort') === sort;
@@ -247,15 +240,10 @@ async function library(query) {
         else next.set('sort', selected ? alternate : sort);
         next.delete('page');
         return h('a', { href: '#library?' + next, 'aria-label': 'Sort by ' + label.toLowerCase() },
-            label, h('span', { 'aria-hidden': 'true' }, ' ↕'));
+            label, h('span', { 'aria-hidden': 'true' }, selected ? (sort === 'rating' ? ' ↓' : ' ↑')
+                : (sort === 'oldest' && !value('sort') ? ' ↓' : ' ↕')));
     };
-    const tagLink = tag => {
-        const next = new URLSearchParams(query);
-        next.delete('page');
-        next.set('tags', tag.name);
-        return h('a', { class: 'badge catalog-tag', href: '#library?' + next }, tag.name);
-    };
-    const inTracks = mode === 'tracks';
+    const tagLink = tag => h('a', { class: 'badge catalog-tag', href: libraryTagHref(query, tag.name) }, tag.name);
     let closeDiscussion;
     const rows = data.rows.flatMap(row => {
         const id = row.track_id;
@@ -268,7 +256,7 @@ async function library(query) {
         master.hidden = !row.version_id || row.master_id !== row.version_id;
         const status = badge('Updated since your rating', 'review-status');
         status.hidden = !row.updated_since_rating;
-        const activityCell = h('td', { class: 'catalog-date' }, date(inTracks ? row.updated_at : row.created_at));
+        const activityCell = h('td', { class: 'catalog-date' }, date(row.updated_at));
         const author = h('td', {}, row.username || '—');
         const score = h('td', { class: 'catalog-score' }, rating(row.average, row.votes));
         const count = h('span', {}, row.message_count);
@@ -283,21 +271,16 @@ async function library(query) {
         const entry = h('tr', { class: 'catalog-entry', 'data-version': row.version_id, 'data-title': row.title },
             controls,
             h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), master, status,
-                inTracks && row.track_description && h('span', { class: 'catalog-description', title: row.track_description }, row.track_description)),
-                !inTracks && h('div', { class: 'muted' }, row.name)),
+                row.track_description && h('span', { class: 'catalog-description', title: row.track_description }, row.track_description))),
             author, h('td', {}, row.tags.map(tagLink)), activityCell, score,
-            inTracks && h('td', { class: 'catalog-discussion' }, indicator),
+            h('td', { class: 'catalog-discussion' }, indicator),
             h('td', { class: 'catalog-actions' }, manageVersions(id)));
-        if (!inTracks) {
-            controls.append(playback);
-            return [entry];
-        }
-
         const cell = h('td', { colspan: 8 });
         const discussion = h('tr', { class: 'discussion-row', id: detailId, hidden: true }, cell);
         let loadId = 0;
         let thread;
         let panels;
+        let masterCaption;
         const expand = h('button', { type: 'button', class: 'expand', 'aria-controls': detailId,
             'aria-expanded': 'false', 'aria-label': 'Discuss ' + row.title, onclick: toggle }, '▸');
         controls.append(expand, playback);
@@ -330,10 +313,12 @@ async function library(query) {
                 score.textContent = rating(detail.average, detail.votes);
                 author.textContent = detail.author;
                 const keepFocus = restoreFocus && (targets[1].contains(document.activeElement) || document.activeElement === document.body);
+                masterCaption.replaceChildren(h('strong', {}, detail.version_id ? 'Current master: ' + detail.name : 'No current master'),
+                    detail.version_id && h('p', {}, 'Ratings apply to the current master version only.'));
                 const next = masterPanels(id, detail, () => discussion.hidden || loadRatings(true));
                 targets.forEach((target, index) => target.replaceWith(next[index]));
                 panels = next;
-                if (keepFocus) panels[1].querySelector('h2').focus({ preventScroll: true });
+                if (keepFocus) panels[1].querySelector('h3').focus({ preventScroll: true });
                 syncCatalog();
             } catch (error) {
                 if (currentLoad !== loadId || !discussion.isConnected) return;
@@ -352,9 +337,11 @@ async function library(query) {
             setOpen(true);
             thread = discussionView(id, {user: session.user, form, request, onCount: updateCount});
             panels = [h('p', { class: 'discussion-message', role: 'status' }, 'Loading ratings…'), h('div')];
+            masterCaption = h('div', { class: 'master-caption' });
             cell.replaceChildren(h('div', { class: 'master-discussion' },
-                h('div', { class: 'discussion-toolbar' }, manageVersions(id)),
-                h('div', { class: 'discussion-grid' }, thread.element, panels)));
+                h('header', { class: 'discussion-toolbar' }, h('h2', {}, 'Master discussion / ratings'),
+                    masterCaption, manageVersions(id)),
+                h('div', { class: 'discussion-grid' }, h('div', { class: 'rating-columns' }, panels), thread.element)));
             if (focus) thread.focus();
             thread.load();
             loadRatings();
@@ -368,27 +355,18 @@ async function library(query) {
         });
         return [entry, discussion];
     });
-    const total = new Intl.NumberFormat();
-    return h('section', { class: 'catalog' },
-        h('div', { class: 'heading' },
-            h('div', { class: 'catalog-heading' }, h('h1', {}, 'Library'),
-                h('div', { class: 'catalog-counts' }, h('div', {}, '// ' + total.format(data.totals.tracks) + ' tracks'),
-                    h('div', {}, '// ' + total.format(data.totals.versions) + ' versions'))),
-            h('div', { class: 'catalog-tools' },
-                h('a', { href: '#new', class: 'primary new-track' }, h('span', { 'aria-hidden': 'true' }, '+ '), 'New track'),
-                h('div', { class: 'tabs' },
-                    h('a', { href: toMode('tracks'), 'aria-current': inTracks ? 'page' : null }, 'Tracks'),
-                    h('a', { href: toMode('versions'), 'aria-current': !inTracks ? 'page' : null }, 'Versions')))),
+    return h('section', { class: 'catalog', 'aria-label': 'Library' },
+        h('h1', { class: 'visually-hidden' }, 'Library'),
         filters,
         rows.length ? h('div', { class: 'table-wrap' }, h('table', {},
             h('thead', {}, h('tr', {}, [
-                h('span', { class: 'visually-hidden' }, inTracks ? 'Discussion and playback' : 'Playback'),
-                sortable(inTracks ? 'Track' : 'Track / Version', 'title'), sortable('Author', 'author'), 'Tags',
-                sortable(inTracks ? 'Last activity' : 'Uploaded', 'oldest'),
-                sortable('Rating (master)', 'rating'), inTracks ? 'Discussion' : null,
+                h('span', { class: 'visually-hidden' }, 'Discussion and playback'),
+                sortable('Track', 'title'), sortable('Author', 'author'), 'Tags',
+                sortable('Last activity', 'oldest'),
+                sortable('Rating', 'rating'), 'Discussion',
                 h('span', { class: 'visually-hidden' }, 'Track workspace'),
-            ].filter(Boolean).map(label => h('th', { scope: 'col' }, label)))),
-            h('tbody', {}, rows))) : h('p', { class: 'empty' }, 'No matching ' + mode + '.'),
+            ].map(label => h('th', { scope: 'col' }, label)))),
+            h('tbody', {}, rows))) : h('p', { class: 'empty' }, 'No matching tracks.'),
         pagination(data, '#library', query));
 }
 
@@ -396,7 +374,8 @@ async function activity(track, query) {
     const hash = '#activity' + (track ? '/' + track : '');
     const data = await request('activity', { ...Object.fromEntries(query), track });
     return h('section', {}, h('div', { class: 'heading' }, h('h1', {}, track ? 'Track activity' : 'Activity'),
-        track && link('Back to track', '#track/' + track)),
+        h('div', { class: 'actions' }, track ? [link('Back to track', '#track/' + track), link('All activity', '#activity')]
+            : link('Back to library', libraryHash))),
     events(data.rows), pagination(data, hash, query));
 }
 
@@ -428,11 +407,8 @@ async function render() {
     const [route, search = ''] = (location.hash.slice(1) || 'library').split('?');
     const [page, id = ''] = route.split('/');
     const query = new URLSearchParams(search);
-    $('nav').hidden = !session?.user;
+    $('account-bar').hidden = !session?.user;
     $('identity').textContent = session?.user?.username || '';
-    for (const item of $('nav').querySelectorAll('a')) {
-        item.toggleAttribute('data-active', item.hash.split('?')[0] === (page === 'activity' ? '#activity' : '#library'));
-    }
     if (page !== 'track' || workspace?.id !== id || !session?.user) workspace = null;
     try {
         let content;
@@ -449,8 +425,9 @@ async function render() {
         } else if (page === 'new') content = createView(context());
         else if (page === 'activity') content = await activity(id, query);
         else {
-            libraryHash = '#library' + (search ? '?' + search : '');
-            $('library-nav').href = libraryHash;
+            for (const obsolete of ['mode', 'after', 'before', 'master']) query.delete(obsolete);
+            libraryHash = '#library' + (query.size ? '?' + query : '');
+            if (location.hash && location.hash !== libraryHash) history.replaceState(history.state, '', libraryHash);
             $('search').value = query.get('q') || '';
             content = await library(query);
         }
@@ -487,7 +464,6 @@ $('logout').addEventListener('click', async () => {
         session = await request('session');
         notice('');
         libraryHash = '#library';
-        $('library-nav').href = libraryHash;
         location.hash = libraryHash;
         render();
     } catch (error) {

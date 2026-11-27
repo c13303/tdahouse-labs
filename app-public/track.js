@@ -1,4 +1,4 @@
-import { h, button, link, date, field, text, area, select, hiddenFields, badge, panel } from './ui.js';
+import { h, button, link, date, field, text, area, select, hiddenFields, badge, panel, libraryTagHref } from './ui.js';
 import { events } from './events.js';
 import { artworkPicker } from './artwork.js';
 
@@ -273,7 +273,7 @@ export function trackView(initial, ctx) {
         meta.textContent = 'Created by ' + track.username + ' · ' + date(track.created_at) + ' · Last activity ' + date(track.updated_at);
         description.textContent = track.description;
         description.hidden = !track.description;
-        tags.replaceChildren(...data.tags.map(tag => h('span', { class: 'tag' }, tag.name,
+        tags.replaceChildren(...data.tags.map(tag => h('span', { class: 'tag' }, link(tag.name, libraryTagHref(ctx.libraryHash.split('?')[1], tag.name)),
             ctx.form('remove_tag', '×', hiddenFields({ track: trackId, tag_id: tag.id }), refresh,
                 { inline: true, submitLabel: 'Remove tag ' + tag.name }))));
         removeTrack.hidden = !(ctx.user.role === 'admin' || ctx.user.id === track.creator && !data.has_other_contributions);

@@ -17,12 +17,11 @@ header('Cache-Control: no-store');
 <body>
 <header class="top">
     <a class="brand" href="#library"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>TDAHouse <strong>Labs</strong></a>
-    <nav id="nav" aria-label="Main navigation" hidden>
-        <a id="library-nav" href="#library">Library</a><a href="#activity">Activity</a>
+    <div id="account-bar" hidden>
         <form id="global-search" role="search"><input id="search" type="search" aria-label="Search library" placeholder="Search tracks, versions, tags…" maxlength="200"><kbd aria-hidden="true">[/]</kbd></form>
         <span id="identity"></span>
         <button id="logout" type="button">Sign out</button>
-    </nav>
+    </div>
 </header>
 <main id="view" tabindex="-1"></main>
 <p id="notice" role="status" hidden></p>

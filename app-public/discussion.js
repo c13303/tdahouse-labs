@@ -1,7 +1,7 @@
 import { h, button, area, date, hiddenFields } from './ui.js';
 
 export function discussionView(track, {user, form, request, onCount}) {
-    const heading = h('h2', { class: 'strip', tabindex: -1 }, 'Discussion');
+    const heading = h('h3', { tabindex: -1 }, 'Discussion');
     const older = button('Load older messages', () => load(true), 'thread-link');
     older.hidden = true;
     const history = h('div', { class: 'thread-history', tabindex: 0, 'aria-label': 'Discussion history' });

@@ -10,6 +10,12 @@ export const h = (tag, props = {}, ...children) => {
 
 export const button = (label, onclick, className) => h('button', { type: 'button', onclick, class: className }, label);
 export const link = (label, href) => h('a', { href }, label);
+export function libraryTagHref(query, tag) {
+    const params = new URLSearchParams(query);
+    params.delete('page');
+    params.set('tags', tag);
+    return '#library?' + params;
+}
 export const date = value => value
     ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value.replace(' ', 'T') + 'Z'))
     : '—';
