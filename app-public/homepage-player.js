@@ -1,21 +1,27 @@
 import { h, button } from './ui.js';
 import { player, recordArtwork, bindRecordPlayback, timecode } from './player.js';
+import { homepageTrackUrl, copyHomepageLink } from './homepage-link.js';
 
 const SECONDS_PER_REVOLUTION = 10;
 const FULL_TURN = 2 * Math.PI;
 const SCRUB_INTERVAL_MS = 100;
 
-export function publicHomepagePlayer(tracks, notice) {
+export function publicHomepagePlayer(tracks, notice, requestedTrack) {
     const audio = h('audio', { preload: 'metadata' });
     const record = h('div', { class: 'record' }, h('img', { alt: '', hidden: true, draggable: 'false' }));
     const vinyl = h('div', { class: 'homepage-vinyl', 'aria-hidden': 'true' }, record);
     const showArtwork = recordArtwork(vinyl);
     bindRecordPlayback(audio, vinyl);
     const title = h('h1', { class: 'homepage-track-title', 'aria-live': 'polite' });
+    const share = h('a', { class: 'homepage-share', onclick: event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        copyHomepageLink(share.href, notice);
+    } }, 'Copy link');
     const value = h('output', { for: 'homepage-pitch' }, '0%');
     const pitch = h('input', { id: 'homepage-pitch', type: 'range', min: -12, max: 12, step: 0.1,
         value: 0, 'aria-label': 'Pitch', 'aria-valuetext': '0%' });
-    let index = 0;
+    let index = Math.max(0, tracks.findIndex(track => track.id === requestedTrack));
     let selection;
     let started = false;
     let active = true;
@@ -55,6 +61,8 @@ export function publicHomepagePlayer(tracks, notice) {
         const track = tracks[index];
         selection = { version: track.id, title: track.title };
         title.textContent = track.title;
+        share.href = homepageTrackUrl(track.id);
+        share.setAttribute('aria-label', 'Copy homepage link for ' + track.title);
         showArtwork(track.artwork);
         audio.src = track.audio;
         applyPitch();
@@ -211,7 +219,7 @@ export function publicHomepagePlayer(tracks, notice) {
                 h('span', {}, '-12%'),
                 h('div', { class: 'homepage-pitch-slider' }, pitch, value),
                 h('span', {}, '+12%'))),
-        title, controls);
+        title, controls, share);
     select();
     return {
         element,

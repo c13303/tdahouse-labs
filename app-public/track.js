@@ -2,6 +2,7 @@ import { h, button, link, date, field, text, area, select, hiddenFields, badge, 
 import { events } from './events.js';
 import { videoExportPanel } from './video.js';
 import { artworkPicker } from './artwork.js';
+import { homepageTrackUrl, copyHomepageLink } from './homepage-link.js';
 
 function filePicker(maxBytes, suggest = () => {}) {
     const file = text('audio', '', { type: 'file', accept: '.mp3,audio/mpeg', required: true });
@@ -144,6 +145,7 @@ export function trackView(initial, ctx) {
     const treeCount = h('span', { class: 'tree-count' });
     const trackId = data.track.id;
     const trackLink = '#activity/' + trackId;
+    const shareTrack = button('Copy homepage link', () => copyHomepageLink(homepageTrackUrl(trackId), ctx.notice));
     const current = () => data.versions.find(v => v.id === selected);
     const activePlayer = ctx.player.controls(() => {
         const v = current();
@@ -200,7 +202,8 @@ export function trackView(initial, ctx) {
     const videos = ctx.can('download') && videoExportPanel(trackId, ctx);
     const element = h('section', { class: 'workspace' },
         h('div', { class: 'main-workspace' },
-            h('div', { class: 'actions breadcrumbs' }, link('Back to library', ctx.libraryHash), link('Track activity', trackLink)),
+            h('div', { class: 'actions breadcrumbs' }, link('Back to library', ctx.libraryHash),
+                link('Track activity', trackLink), shareTrack),
             h('header', { class: 'track-heading' },
                 h('div', {}, h('p', { class: 'workspace-label' }, 'Manage'), title, meta,
                     h('div', { class: 'tag-line' }, tags, tagForm)), artworkPanel),
@@ -254,6 +257,7 @@ export function trackView(initial, ctx) {
     function update(next, initial = false) {
         const previous = data.track;
         data = next;
+        shareTrack.hidden = !data.onHomepage;
         const { track } = data;
         artwork.update(artworkUrl());
         syncArtworkActions();

@@ -1,11 +1,11 @@
 import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref, tagInput, panel, disabledTracksFilter } from './ui.js';
-import { trackView, createView } from './track.js';
+import { trackView, createView } from './track.js?v=homepage-link';
 import { events } from './events.js';
 import { discussionView } from './discussion.js';
 import { notificationCenter } from './notifications.js';
 import { mobileApp, mobileViewport } from './mobile.js';
 import { player, recordArtwork, bindRecordPlayback } from './player.js';
-import { publicHomepagePlayer } from './homepage-player.js?v=vinyl-scrub';
+import { publicHomepagePlayer } from './homepage-player.js?v=homepage-link';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -532,7 +532,7 @@ audio.addEventListener('ended', () => {
     } else if ($('autoplay').checked) adjacentPlayback().next?.click();
 });
 const context = () => ({
-    user: session.user, maxBytes: session.max_bytes, artworkMaxBytes: session.artwork_max_bytes, form, request, libraryHash, can, endpoint,
+    user: session.user, maxBytes: session.max_bytes, artworkMaxBytes: session.artwork_max_bytes, form, request, libraryHash, can, endpoint, notice,
     artworkUrl, artworkChanged: (track, artwork) => {
         if (playing?.track === String(track)) loadVinyl(track, artwork);
     },
@@ -579,8 +579,12 @@ async function render() {
             const login = signIn();
             const { tracks = [] } = await request('homepage_playlist').catch(() => ({}));
             if (requestId !== revision) return;
+            const requestedTrack = new URLSearchParams(location.search).get('track');
+            if (requestedTrack && !tracks.some(track => track.id === requestedTrack)) {
+                notice('This track is no longer available on the homepage.');
+            }
             if (tracks.length) {
-                const playback = publicHomepagePlayer(tracks, notice);
+                const playback = publicHomepagePlayer(tracks, notice, requestedTrack);
                 content = h('div', { class: 'homepage-layout' }, playback.element, login);
                 homepage = playback;
             } else content = login;
@@ -603,8 +607,12 @@ async function render() {
         } else if ((page === 'new' || page === 'track') && !can('manage')) {
             content = h('p', { class: 'error', role: 'alert' }, 'Access denied.');
         } else if (page === 'track') {
-            const data = await request('track', { track: id });
+            const [data, { tracks = [] }] = await Promise.all([
+                request('track', { track: id }),
+                request('homepage_playlist').catch(() => ({})),
+            ]);
             if (requestId !== revision) return;
+            data.onHomepage = tracks.some(track => track.id === String(data.track.id));
             if (workspace?.id === id) {
                 workspace.update(data);
                 return;
