@@ -71,6 +71,7 @@ async function exercise(page, width) {
             case 'notifications': return json({ rows: [{ ...notification, read_at: unread ? null : notification.created_at }] });
             case 'read_notification':
             case 'read_all_notifications': unread = false; return json({});
+            case 'artwork': return route.fulfill({ status: 404 });
             case 'audio': return route.fulfill({ path: sample, contentType: 'audio/mpeg' });
             default: throw new Error('Unexpected action ' + action);
         }
@@ -202,6 +203,26 @@ async function exercise(page, width) {
     await page.goto(new URL('/#library?author=producer&rating=3&sort=rating&open=1', url).href);
     await page.waitForURL(/#library\?open=1$/);
     await main.getByText('Current master: Mix 1').waitFor({ state: 'visible' });
+    if (width === 390) {
+        const details = title => btn('Details for ' + title, main);
+        await details('Circuit').click();
+        await page.waitForFunction(() => {
+            const audio = document.querySelector('audio');
+            return !audio.paused && new URL(audio.src).searchParams.get('version') === '102';
+        });
+        await audio.evaluate(element => {
+            new MutationObserver(() => { element.dataset.sourceChanged = 'true'; })
+                .observe(element, { attributes: true, attributeFilter: ['src'] });
+        });
+        await details('Circuit').click();
+        await details('Circuit').click();
+        assert(await audio.evaluate(element => !element.paused && !element.dataset.sourceChanged));
+        await main.getByText('Poulain', { exact: true }).click();
+        await page.waitForFunction(() => {
+            const audio = document.querySelector('audio');
+            return !audio.paused && new URL(audio.src).searchParams.get('version') === '101';
+        });
+    }
     for (const action of ['login', 'add_tag', 'read_notification', 'read_all_notifications']) {
         assert(mutations.includes(action), 'Missing ' + action);
     }

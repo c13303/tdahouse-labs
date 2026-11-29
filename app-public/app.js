@@ -349,8 +349,14 @@ async function library(query, openTrack) {
                 can('tag') && tags));
         }
         function toggle() {
-            if (details.hidden) open();
-            else close();
+            if (!details.hidden) {
+                close();
+                return;
+            }
+            open();
+            if (row.version_id && (playing?.track !== String(id) || audio.paused)) {
+                play(id, row.version_id, row.title, row.name);
+            }
         }
         entry.addEventListener('click', event => {
             if (!event.target.closest('a, button') && !window.getSelection()?.toString()) toggle();
