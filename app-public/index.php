@@ -15,7 +15,7 @@ header('Cache-Control: no-store');
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="mobile.css" media="(max-width: 768px)">
 <link rel="stylesheet" href="homepage-player.css?v=homepage-link">
-<script type="module" src="app.js?v=homepage-link"></script>
+<script type="module" src="app.js?v=anonymous-library"></script>
 </head>
 <body>
 <header class="top">
@@ -27,7 +27,6 @@ header('Cache-Control: no-store');
     </div>
     <div id="account-bar" hidden>
         <form id="global-search" role="search"><input id="search" type="search" aria-label="Search library" placeholder="Search tracks, versions, tags…" maxlength="200"><kbd aria-hidden="true">[/]</kbd></form>
-        <span id="identity"></span>
         <a id="admin-link" href="#admin" hidden>Admin</a>
         <div id="notifications">
             <button id="notification-bell" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notification-panel">

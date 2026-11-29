@@ -1,10 +1,4 @@
-import { date, h, stars } from './ui.js';
-
-function notificationText(row) {
-    if (row.action === 'rating_added') return ' rated ';
-    if (row.action === 'version_uploaded') return ' uploaded a new version of ';
-    return row.reply_to_id ? ' replied in the discussion on ' : ' commented on ';
-}
+import { date, h } from './ui.js';
 
 function relativeDate(value) {
     const elapsed = Math.floor((Date.now() - new Date(value.replace(' ', 'T') + 'Z')) / 60000);
@@ -54,7 +48,7 @@ export function notificationCenter(request, openTrack, mobileRoute) {
         if (!user || document.hidden) return;
         const revision = ++countRevision;
         try {
-            const { unread } = await request('notification_count');
+            const { unread } = await request('notification_count', { presentation: 'anonymous' });
             if (revision === countRevision) showCount(unread);
         } catch {
             // The next poll can recover a transient failure.
@@ -72,15 +66,13 @@ export function notificationCenter(request, openTrack, mobileRoute) {
     async function markRead(action, form) {
         const recipient = user;
         try {
-            await request(action, {}, form);
+            await request(action, { presentation: 'anonymous' }, form);
         } finally {
             if (user === recipient) refreshCount();
         }
     }
 
     function item(row) {
-        const score = Number(row.score);
-        const preview = row.action === 'version_uploaded' ? row.version_name : row.preview;
         const entry = h('li', { 'data-unread': row.read_at == null },
             h('a', {
                 href: mobile ? '#listen/' + row.track_id : '#library?open=' + row.track_id,
@@ -94,8 +86,8 @@ export function notificationCenter(request, openTrack, mobileRoute) {
                     openTrack(row.track_id);
                 },
             }, h('span', { class: 'notification-summary' },
-                h('strong', {}, row.username), notificationText(row), h('strong', {}, row.title)),
-            score ? stars(score) : preview && h('span', { class: 'notification-preview' }, preview),
+                'New version of ', h('strong', {}, row.title)),
+            row.version_name && h('span', { class: 'notification-preview' }, row.version_name),
             h('span', { class: 'notification-time', title: date(row.created_at) }, relativeDate(row.created_at))));
         return entry;
     }
@@ -106,7 +98,7 @@ export function notificationCenter(request, openTrack, mobileRoute) {
         loading = more.disabled = true;
         status.textContent = append ? '' : 'Loading…';
         try {
-            const data = await request('notifications', append ? { before: cursor } : {});
+            const data = await request('notifications', { presentation: 'anonymous', ...(append && { before: cursor }) });
             if (revision !== listRevision) return;
             list.append(...data.rows.map(item));
             cursor = data.rows.at(-1)?.id;

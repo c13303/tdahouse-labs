@@ -83,7 +83,7 @@ function versionTree(versions, selected, master, choose) {
                 'aria-pressed': String(selectedHere), onclick: () => choose(version.id) },
             h('strong', {}, version.name), isMaster && badge('Master', 'master'),
             !!version.deleted && badge('Deleted', 'deleted-badge'),
-            h('small', {}, version.username, ' · ', date(version.created_at)));
+            h('small', {}, date(version.created_at)));
             list.append(h('li', {}, node, nested));
             if (nested) stack.push([nested, kids]);
         }
@@ -113,7 +113,7 @@ function inspector(track, version, versions, ctx, fork, refresh) {
     if (remove) remove.hidden = true;
     return [
         h('dl', { class: 'version-facts' }, [
-            ['Name', version.name], ['Author', version.username], ['Uploaded', date(version.created_at)],
+            ['Name', version.name], ['Uploaded', date(version.created_at)],
             ['Parent', parent?.name || '—'], ['Duration', ctx.player.duration(version.id)],
             ['Status', master ? badge('Master', 'master') : version.deleted ? 'Deleted' : 'Playable'],
             ['Description', version.description || '—'],
@@ -265,7 +265,7 @@ export function trackView(initial, ctx) {
         if (!current()) selected = track.master_id ?? data.versions[0]?.id;
         if (titleInput.value === previous.title) titleInput.value = track.title;
         title.textContent = track.title;
-        meta.textContent = 'Created by ' + track.username + ' · ' + date(track.created_at) + ' · Last activity ' + date(track.updated_at);
+        meta.textContent = 'Created ' + date(track.created_at) + ' · Last activity ' + date(track.updated_at);
         tags.replaceChildren(...data.tags.map(tag => h('span', { class: 'tag' }, link(tag.name, libraryTagHref(ctx.libraryHash.split('?')[1], tag.name)),
             ctx.form('remove_tag', '×', hiddenFields({ track: trackId, tag_id: tag.id }), refresh,
                 { inline: true, submitLabel: 'Remove tag ' + tag.name }))));

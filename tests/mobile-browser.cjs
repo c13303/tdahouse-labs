@@ -39,13 +39,10 @@ async function exercise(page, width) {
     const tracks = [fixture(1, 'Poulain'), fixture(2, 'Circuit'), fixture(3, 'Riven')];
     const otherTracks = Array.from({ length: 12 }, (_, index) => fixture(4 + index, 'Archive ' + index));
     let user = null;
-    let own = null;
-    const messages = [{ id: 1, author_id: 9, username: 'producer', message: 'More bass.',
-        created_at: '2026-11-25 17:30:00', master_name: 'Mix 1' }];
     let unread = true;
     const notification = {
-        id: 1, action: 'message_posted', username: 'producer', title: 'Poulain',
-        preview: 'More bass.', track_id: 1, created_at: '2026-11-25 17:30:00',
+        id: 1, action: 'version_uploaded', username: 'producer', title: 'Poulain',
+        version_name: 'Mix 1', track_id: 1, created_at: '2026-11-25 17:30:00',
     };
     await page.route('**/api.php?*', async route => {
         const params = new URL(route.request().url()).searchParams;
@@ -60,7 +57,6 @@ async function exercise(page, width) {
             case 'login':
                 user = { id: 7, username: 'listener', role: 'house', permissions: ['manage', 'review', 'tag', 'download'] };
                 return json({ user });
-            case 'authors': return json({ rows: ['producer'] });
             case 'tags': return json({ rows: ['ambient'] });
             case 'library': {
                 const secondPage = params.get('page') === '2';
@@ -68,33 +64,6 @@ async function exercise(page, width) {
                 return json({ rows: !params.get('q') && !secondPage ? [...rows, ...otherTracks] : rows, more: !secondPage });
             }
             case 'library_target': return json({ row: [...tracks, ...otherTracks].find(row => row.track_id === Number(params.get('track'))) });
-            case 'master_discussion': return json({ version_id: Number(params.get('track')) + 100,
-                average: own?.score || 4, votes: 1, ratings: own ? [own] : [{ score: 4, username: 'producer', comment: 'Good mix.' }], own });
-            case 'rate':
-                own = { score: Number(value('score')), comment: value('comment'), username: 'listener' };
-                return json({});
-            case 'unrate': own = null; return json({});
-            case 'track_messages': {
-                const older = { ...messages[0], id: 0, message: 'Earlier notes.', master_name: 'Initial mix' };
-                return json({ rows: params.has('before_message') ? [older] : messages,
-                    more: !params.has('before_message'), message_count: messages.length + 1 });
-            }
-            case 'post_message': {
-                const message = { ...messages[0], id: messages.length + 1, username: 'listener', author_id: 7,
-                    message: value('message'), reply_to_id: Number(value('reply_to')), reply_author: 'producer', reply_excerpt: 'More bass.' };
-                messages.push(message);
-                return json({ message, message_id: message.id, message_count: messages.length });
-            }
-            case 'edit_message': {
-                const message = messages.find(item => item.id === Number(value('message_id')));
-                message.message = value('message');
-                return json({ message, message_id: message.id, message_count: messages.length });
-            }
-            case 'delete_message': {
-                const id = Number(value('message_id'));
-                messages.splice(messages.findIndex(item => item.id === id), 1);
-                return json({ message_id: id, message_count: messages.length });
-            }
             case 'add_tag':
                 tracks[0].tags = [tag, { name: value('tag') }];
                 return json({ tags: tracks[0].tags });
@@ -128,11 +97,11 @@ async function exercise(page, width) {
     await heading('Library').waitFor({ state: 'visible' });
     assert((await page.evaluate(() => scrollY)) > 300);
     await main.getByRole('searchbox').fill('filtered');
-    await main.locator('select[name=author]').selectOption('producer');
-    await main.locator('select[name=rating]').selectOption('3');
+    assert.equal(await main.locator('select[name=author], select[name=rating]').count(), 0);
+    assert.doesNotMatch(await main.innerText(), /producer|rating|messages/i);
     await main.locator('select[name=sort]').selectOption('title');
     await btn('Apply').click();
-    await page.waitForURL(/q=filtered.*author=producer.*rating=3.*sort=title/);
+    await page.waitForURL(/q=filtered.*sort=title/);
     await btn('Play Poulain', main).click();
     await btn('Pause', mini).waitFor({ state: 'visible' });
     await capture('library');
@@ -140,35 +109,12 @@ async function exercise(page, width) {
     await heading('Poulain').waitFor({ state: 'visible' });
     await fits();
     assert.equal(await page.getByText('Full master description.').count(), 1);
-    await page.getByText('Good mix.').waitFor({ state: 'visible' });
+    assert.doesNotMatch(await main.innerText(), /producer|rating|discussion/i);
     await capture('track');
-    await btn('Load older messages').click();
-    await main.getByText('Earlier notes.', { exact: true }).waitFor({ state: 'visible' });
     assert.equal(await page.locator('audio').count(), 1);
     for (const label of ['New track', 'Manage', 'Download', 'Admin', 'Upload version']) {
         assert.equal(await page.getByText(label, { exact: true }).filter({ visible: true }).count(), 0);
     }
-    await main.locator('.star-input label').last().click();
-    await main.getByLabel('Review', { exact: true }).fill('Great production.');
-    await btn('Save rating').click();
-    await page.getByText('Great production.', { exact: true }).last().waitFor({ state: 'visible' });
-    await main.getByLabel('Review', { exact: true }).fill('Updated review.');
-    await btn('Update rating').click();
-    await page.getByText('Updated review.', { exact: true }).last().waitFor({ state: 'visible' });
-    await btn('Delete my rating').click();
-    await btn('Save rating').waitFor({ state: 'visible' });
-    await btn('Reply', main.locator('.thread-message').filter({ hasText: 'More bass.' })).click();
-    assert.equal(await main.getByLabel('Message', { exact: true }).evaluate(el => el === document.activeElement), true);
-    await main.getByLabel('Message', { exact: true }).fill('Agreed.');
-    await btn('Send').click();
-    const reply = main.locator('.thread-message').filter({ hasText: 'Agreed.' });
-    await reply.waitFor({ state: 'visible' });
-    await btn('Edit', reply).click();
-    await reply.getByLabel('Edit message').fill('Agreed, thanks.');
-    await btn('Save', reply).click();
-    await main.getByText('Agreed, thanks.', { exact: true }).waitFor({ state: 'visible' });
-    await btn('Delete', main.locator('.thread-message').filter({ hasText: 'Agreed, thanks.' })).click();
-    await main.getByText('Agreed, thanks.', { exact: true }).waitFor({ state: 'detached' });
     await main.getByText('+ Add tag', { exact: true }).click();
     await main.getByLabel('Tag name').fill('ambient');
     await btn('Add tag').click();
@@ -176,7 +122,7 @@ async function exercise(page, width) {
     await btn('Open Now Playing').click();
     await heading('Now Playing').waitFor({ state: 'visible' });
     if (await page.evaluate(() => !!navigator.mediaSession)) {
-        assert.equal(await page.evaluate(() => navigator.mediaSession.metadata.title), 'Poulain');
+        assert.deepEqual(await page.evaluate(() => [navigator.mediaSession.metadata.title, navigator.mediaSession.metadata.artist]), ['Poulain', '']);
     }
     await capture('now-playing');
     assert.equal(await full.locator('.mobile-disc').evaluate(element => element.textContent.trim()), '');
@@ -211,6 +157,7 @@ async function exercise(page, width) {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.locator('.catalog table').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#player > #vinyl').count(), 1);
+    assert.doesNotMatch(await main.innerText(), /producer|author|rating|discussion/i);
     assert.equal(await audio.getAttribute('src'), activeSource);
     await page.setViewportSize({ width, height: 844 });
     await heading('Poulain').waitFor({ state: 'visible' });
@@ -225,7 +172,8 @@ async function exercise(page, width) {
     assert.equal(await mini.locator('strong').textContent(), 'Circuit');
     await btn('Back').click();
     await heading('Notifications').waitFor({ state: 'visible' });
-    await page.getByText('More bass.', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByText('New version of Poulain', { exact: true }).waitFor({ state: 'visible' });
+    assert.doesNotMatch(await main.innerText(), /producer/i);
     assert.equal(await page.locator('#notification-list [data-unread]').count(), 0);
     unread = true;
     await page.getByRole('link', { name: 'TDAHouse Labs' }).click();
@@ -250,7 +198,11 @@ async function exercise(page, width) {
         assert.equal(await main.getByLabel('Message', { exact: true }).count(), 0);
         assert.equal(await main.getByText('+ Add tag', { exact: true }).count(), 0);
     }
-    for (const action of ['login', 'rate', 'unrate', 'post_message', 'edit_message', 'delete_message', 'add_tag', 'read_notification', 'read_all_notifications']) {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(new URL('/#library?author=producer&rating=3&sort=rating&open=1', url).href);
+    await page.waitForURL(/#library\?open=1$/);
+    await main.getByText('Current master: Mix 1').waitFor({ state: 'visible' });
+    for (const action of ['login', 'add_tag', 'read_notification', 'read_all_notifications']) {
         assert(mutations.includes(action), 'Missing ' + action);
     }
     assert.deepEqual(errors, []);

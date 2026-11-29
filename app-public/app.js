@@ -1,7 +1,6 @@
-import { h, button, link, date, field, text, select, badge, rating, hiddenFields, stars, starInput, libraryTagHref, tagInput, panel, disabledTracksFilter } from './ui.js';
+import { h, button, link, date, field, text, select, badge, hiddenFields, libraryTagHref, tagInput, panel, disabledTracksFilter } from './ui.js';
 import { trackView, createView } from './track.js?v=homepage-link';
 import { events } from './events.js';
-import { discussionView } from './discussion.js';
 import { notificationCenter } from './notifications.js';
 import { mobileApp, mobileViewport } from './mobile.js';
 import { player, recordArtwork, bindRecordPlayback } from './player.js';
@@ -177,8 +176,7 @@ async function adminView() {
     const homepageForm = form('save_homepage_player_settings', 'Save homepage player', [
         h('label', { class: 'check' }, text('enabled', '1', { type: 'checkbox', checked: homepageSettings.enabled }),
             'Allow player on homepage'),
-        field('Minimum rating', text('minimum_rating', homepageSettings.minimum_rating,
-            { type: 'number', min: 0, max: 5, step: 0.1, required: true })),
+        hiddenFields({ minimum_rating: homepageSettings.minimum_rating }),
     ], () => notice('Homepage player settings saved.'));
     const storage = h('p', { class: 'meta', role: 'status' });
     const showStorage = ({count, bytes}) => {
@@ -263,50 +261,8 @@ function manageVersions(id) {
     return h('a', { class: 'manage-versions', href: '#track/' + id }, 'Manage');
 }
 
-function masterPanels(id, detail, refresh) {
-    const summary = h('section', { class: 'master-ratings', 'aria-label': 'Master ratings' },
-        h('h3', {}, 'Master ratings'));
-    const editor = can('review') && h('section', { class: 'your-rating', 'aria-label': 'Your rating' },
-        h('h3', { tabindex: -1 }, 'Your rating'));
-    if (!detail.version_id) {
-        summary.append(h('p', { class: 'empty' }, 'This track has no current master.'));
-        if (editor) editor.append(h('p', { class: 'empty' }, 'A master is required to rate this track.'));
-        return [summary, editor];
-    }
-    const own = detail.own;
-    const keys = () => hiddenFields({ track: id, version: detail.version_id });
-    const save = form('rate', own ? 'Update rating' : 'Save rating', [
-        keys(), starInput(own?.score), h('textarea', { name: 'comment', rows: 4, maxlength: 4000,
-            'aria-label': 'Review', placeholder: 'Optional review of this master…' }, own?.comment),
-    ], refresh, { className: 'form review-form' });
-    const remove = own && form('unrate', 'Delete my rating', keys(), refresh,
-        { inline: true, confirm: 'Delete your rating and comment?' });
-    const distribution = Array(6).fill(0);
-    for (const vote of detail.ratings) distribution[vote.score]++;
-    summary.append(detail.votes
-        ? h('p', { class: 'rating-average' }, h('strong', {}, '★ ' + Number(detail.average).toFixed(1) + ' / 5'),
-            h('span', {}, '(' + detail.votes + (detail.votes === 1 ? ' rating)' : ' ratings)')))
-        : h('p', { class: 'empty' }, 'No ratings yet'),
-        h('div', { class: 'rating-distribution', 'aria-label': 'Rating distribution' },
-            [5, 4, 3, 2, 1].map(score => h('div', {},
-                h('span', {}, score, ' ', h('span', { class: 'distribution-star', 'aria-hidden': 'true' }, '★')),
-                h('meter', { min: 0, max: detail.votes || 1, value: distribution[score], 'aria-label': score + ' stars' }),
-                h('span', {}, distribution[score])))),
-        h('div', { class: 'reviews', tabindex: detail.votes ? 0 : null, 'aria-label': 'Individual reviews' },
-            detail.ratings.map(vote => h('article', { class: 'review' },
-                h('div', { class: 'review-author' }, h('strong', {}, vote.username),
-                    vote.reviewed_at && h('time', { datetime: vote.reviewed_at.replace(' ', 'T') + 'Z' }, date(vote.reviewed_at))),
-                stars(vote.score), vote.comment && h('p', {}, vote.comment)))));
-    if (editor) {
-        if (detail.updated_since_rating) editor.append(badge('Updated since your rating', 'review-status'));
-        editor.append(save);
-        if (remove) editor.append(remove);
-    }
-    return [summary, editor];
-}
-
 async function library(query, openTrack) {
-    const [data, authors] = await Promise.all([request('library', Object.fromEntries(query)), request('authors')]);
+    const data = await request('library', Object.fromEntries(query));
     const hasTarget = /^[1-9]\d*$/.test(openTrack || '');
     let missingTrack = false;
     if (hasTarget && !data.rows.some(row => String(row.track_id) === openTrack)) {
@@ -324,9 +280,7 @@ async function library(query, openTrack) {
     } },
     h('div', { class: 'filter-fields' },
         field('Search', text('q', value('q'), { type: 'search', maxlength: 200, placeholder: 'Track or version…' })),
-        field('Author', select('author', [['','All authors'], ...authors.rows.map(name => [name,name])], value('author'))),
-        field('Tags', text('tags', value('tags'), { maxlength: 512, placeholder: 'Comma-separated tags…' })),
-        field('Min. rating', select('rating', [['','Any rating'], ...[1,2,3,4,5].map(n => [n,n + ' / 5'])], value('rating')))),
+        field('Tags', text('tags', value('tags'), { maxlength: 512, placeholder: 'Comma-separated tags…' }))),
     h('div', { class: 'filter-actions' }, data.has_disabled && disabledTracksFilter(value('disabled') === '1'), h('button', { class: 'primary' }, 'Apply filters'), link('Clear', '#library')));
     const sortable = (label, sort, alternate = '') => {
         const next = new URLSearchParams(query);
@@ -335,102 +289,47 @@ async function library(query, openTrack) {
         else next.set('sort', selected ? alternate : sort);
         next.delete('page');
         return h('a', { href: '#library?' + next, 'aria-label': 'Sort by ' + label.toLowerCase() },
-            label, h('span', { 'aria-hidden': 'true' }, selected ? (sort === 'rating' ? ' ↓' : ' ↑')
+            label, h('span', { 'aria-hidden': 'true' }, selected ? ' ↑'
                 : (sort === 'oldest' && !value('sort') ? ' ↓' : ' ↕')));
     };
     const tagLink = tag => h('a', { class: 'badge catalog-tag', href: libraryTagHref(query, tag.name) }, tag.name);
-    let closeDiscussion;
+    let closeDetails;
     const rows = data.rows.flatMap(row => {
         const id = row.track_id;
-        const detailId = 'discussion-' + id;
+        const detailId = 'catalog-details-' + id;
         const playback = h('button', { class: 'play', type: 'button', 'data-row-play': true,
             'aria-label': 'Play ' + row.title, hidden: !row.version_id,
             onclick: () => play(id, row.version_id, row.title, row.name, true) }, '▶');
         const controls = h('td', { class: 'catalog-play' });
-        const status = badge('Updated since your rating', 'review-status');
-        status.hidden = !row.updated_since_rating;
         const activityCell = h('td', { class: 'catalog-date' }, date(row.updated_at));
-        const author = h('td', {}, row.username || '—');
-        const score = h('td', { class: 'catalog-score' }, rating(row.average, row.votes));
-        const count = h('span', {}, row.message_count);
-        const indicator = h('button', { type: 'button', class: 'discussion-count', 'aria-controls': detailId,
-            'aria-expanded': 'false', onclick: () => open(true) }, h('span', { class: 'bubble', 'aria-hidden': 'true' }), count);
-        const updateCount = data => {
-            count.textContent = data.message_count;
-            indicator.setAttribute('aria-label', 'Discussion for ' + row.title + ' (' + data.message_count + ')');
-            if (data.updated_at) activityCell.textContent = date(data.updated_at);
-        };
-        updateCount(row);
         const rowTags = h('td', {}, row.tags.map(tagLink));
         const entry = h('tr', { class: 'catalog-entry', 'data-disabled-track': !!row.disabled, 'data-track': id, 'data-version': row.version_id, 'data-title': row.title },
             controls,
-            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), row.disabled && badge('Disabled', 'disabled-track-status'), status)),
-            author, rowTags, activityCell, score,
-            h('td', { class: 'catalog-discussion' }, indicator),
+            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), row.disabled && badge('Disabled', 'disabled-track-status'))),
+            rowTags, activityCell,
             h('td', { class: 'catalog-actions' }, can('manage') && manageVersions(id)));
-        const cell = h('td', { colspan: 8 });
-        const discussion = h('tr', { class: 'discussion-row', id: detailId, hidden: true }, cell);
-        let loadId = 0;
-        let thread;
-        let panels;
-        let masterCaption;
+        const cell = h('td', { colspan: 5 });
+        const details = h('tr', { class: 'catalog-details', id: detailId, hidden: true }, cell);
         const expand = h('button', { type: 'button', class: 'expand', 'aria-controls': detailId,
-            'aria-expanded': 'false', 'aria-label': 'Discuss ' + row.title, onclick: toggle }, '▸');
+            'aria-expanded': 'false', 'aria-label': 'Details for ' + row.title, onclick: toggle }, '▸');
         controls.append(expand, playback);
         const setOpen = open => {
-            discussion.hidden = !open;
+            details.hidden = !open;
             entry.toggleAttribute('data-expanded', open);
             expand.setAttribute('aria-expanded', String(open));
-            indicator.setAttribute('aria-expanded', String(open));
             expand.textContent = open ? '▾' : '▸';
         };
         const close = () => {
-            ++loadId;
             setOpen(false);
-            // Detach pending requests along with the closed panel.
             cell.replaceChildren();
-            closeDiscussion = null;
+            closeDetails = null;
         };
 
-        async function loadRatings(restoreFocus = false) {
-            const currentLoad = ++loadId;
-            const targets = panels;
-            try {
-                const detail = await request('master_discussion', { track: id });
-                if (currentLoad !== loadId || !discussion.isConnected) return;
-                row.version_id = detail.version_id;
-                row.name = detail.name;
-                entry.dataset.version = detail.version_id ?? '';
-                playback.hidden = !detail.version_id;
-                status.hidden = !detail.updated_since_rating;
-                score.textContent = rating(detail.average, detail.votes);
-                author.textContent = detail.author;
-                const keepFocus = restoreFocus && (targets[1].contains(document.activeElement) || document.activeElement === document.body);
-                masterCaption.replaceChildren(h('strong', {}, detail.version_id ? 'Current master: ' + detail.name : 'No current master'),
-                    detail.version_id && h('p', {}, 'Ratings apply to the current master version only.'));
-                const next = masterPanels(id, detail, () => discussion.hidden || loadRatings(true));
-                targets.forEach((target, index) => next[index] ? target.replaceWith(next[index]) : target.remove());
-                panels = next;
-                if (keepFocus) panels[1]?.querySelector('h3').focus({ preventScroll: true });
-                syncCatalog();
-            } catch (error) {
-                if (currentLoad !== loadId || !discussion.isConnected) return;
-                if (restoreFocus) throw error;
-                targets[0].replaceChildren(h('p', { class: 'discussion-message error', role: 'alert' }, error.message),
-                    button('Retry ratings', () => loadRatings()));
-            }
-        }
-        function open(focus = false) {
-            if (!discussion.hidden) {
-                if (focus) thread.focus();
-                return;
-            }
-            closeDiscussion?.();
-            closeDiscussion = close;
+        function open() {
+            if (!details.hidden) return;
+            closeDetails?.();
+            closeDetails = close;
             setOpen(true);
-            thread = discussionView(id, {user: session.user, canReview: can('review'), form, request, onCount: updateCount});
-            panels = [h('p', { class: 'discussion-message', role: 'status' }, 'Loading ratings…'), h('div')];
-            masterCaption = h('div', { class: 'master-caption' });
             const chips = h('div', { class: 'tags' }, row.tags.map(tagLink));
             const tag = tagInput('library-tag-suggestions-' + id, request);
             const addTag = form('add_tag', 'Add tag', [hiddenFields({ track: id }), tag.input, tag.suggestions], result => {
@@ -443,17 +342,14 @@ async function library(query, openTrack) {
                     tag.input.focus({ preventScroll: true });
                 }
             }, { inline: true });
-            const tags = h('div', { class: 'discussion-tags' }, h('strong', {}, 'Tags'), chips, addTag);
-            cell.replaceChildren(h('div', { class: 'master-discussion' },
-                h('header', { class: 'discussion-toolbar' }, h('h2', {}, row.title),
-                    masterCaption, can('manage') && manageVersions(id)), can('tag') && tags,
-                h('div', { class: 'discussion-grid' }, h('div', { class: 'rating-columns' }, panels), thread.element)));
-            if (focus) thread.focus();
-            thread.load();
-            loadRatings();
+            const tags = h('div', { class: 'catalog-detail-tags' }, h('strong', {}, 'Tags'), chips, addTag);
+            cell.replaceChildren(h('div', { class: 'catalog-detail-panel' },
+                h('header', { class: 'catalog-detail-header' }, h('h2', {}, row.title),
+                    h('div', { class: 'master-caption' }, h('strong', {}, row.version_id ? 'Current master: ' + row.name : 'No current master'))),
+                can('tag') && tags));
         }
         function toggle() {
-            if (discussion.hidden) open();
+            if (details.hidden) open();
             else close();
         }
         entry.addEventListener('click', event => {
@@ -464,7 +360,7 @@ async function library(query, openTrack) {
             open();
             entry.scrollIntoView({ block: 'nearest' });
         });
-        return [entry, discussion];
+        return [entry, details];
     });
     return h('section', { class: 'catalog', 'aria-label': 'Library' },
         h('h1', { class: 'visually-hidden' }, 'Library'),
@@ -472,10 +368,9 @@ async function library(query, openTrack) {
         missingTrack && h('p', { class: 'empty', role: 'status' }, 'This track is no longer available.'),
         rows.length ? h('div', { class: 'table-wrap' }, h('table', {},
             h('thead', {}, h('tr', {}, [
-                h('span', { class: 'visually-hidden' }, 'Discussion and playback'),
-                sortable('Track', 'title'), sortable('Author', 'author'), 'Tags',
+                h('span', { class: 'visually-hidden' }, 'Details and playback'),
+                sortable('Track', 'title'), 'Tags',
                 sortable('Last activity', 'oldest'),
-                sortable('Rating', 'rating'), 'Discussion',
                 h('span', { class: 'visually-hidden' }, 'Track workspace'),
             ].map(label => h('th', { scope: 'col' }, label)))),
             h('tbody', {}, rows))) : h('p', { class: 'empty' }, 'No matching tracks.'),
@@ -484,7 +379,7 @@ async function library(query, openTrack) {
 
 async function activity(track, query) {
     const hash = '#activity' + (track ? '/' + track : '');
-    const data = await request('activity', { ...Object.fromEntries(query), track });
+    const data = await request('activity', { ...Object.fromEntries(query), track, presentation: 'anonymous' });
     return h('section', {}, h('div', { class: 'heading' }, h('h1', {}, track ? 'Track activity' : 'Activity'),
         h('div', { class: 'actions' }, track ? [link('Back to track', '#track/' + track), link('All activity', '#activity')]
             : link('Back to library', libraryHash))),
@@ -554,6 +449,8 @@ async function render() {
     let query = new URLSearchParams(search);
     $('account-bar').hidden = !session?.user;
     notifications.setUser(session?.user?.id);
+    for (const obsolete of ['author', 'rating']) query.delete(obsolete);
+    if (['author', 'rating'].includes(query.get('sort'))) query.delete('sort');
     const onMobile = mobileViewport.matches;
     const resolved = mobile.route(page, id, query, session?.user?.id);
     ({ page, id } = resolved);
@@ -567,7 +464,6 @@ async function render() {
     }
     $('admin-link').hidden = onMobile || !can('admin');
     $('new-track-action').hidden = onMobile || !can('manage') || ['track', 'new', 'activity', 'admin'].includes(page);
-    $('identity').textContent = session?.user?.username || '';
     if (page !== 'track' || workspace?.id !== id || !session?.user) workspace = null;
     try {
         let content;
@@ -593,7 +489,7 @@ async function render() {
             if (page === 'now-playing') content = mobile.full;
             else if (page === 'notifications') content = notificationView = h('section', { class: 'mobile-notifications' });
             else {
-                if (page === 'listen') loaded = await mobile.detail(id, { form, user: session.user, can, masterPanels });
+                if (page === 'listen') loaded = await mobile.detail(id, { form, can });
                 else {
                     for (const obsolete of ['mode', 'after', 'before', 'master', 'open', 'presentation', 'track', 'action']) query.delete(obsolete);
                     libraryHash = '#library' + (query.size ? '?' + query : '');
@@ -608,7 +504,7 @@ async function render() {
             content = h('p', { class: 'error', role: 'alert' }, 'Access denied.');
         } else if (page === 'track') {
             const [data, { tracks = [] }] = await Promise.all([
-                request('track', { track: id }),
+                request('track', { track: id, presentation: 'anonymous' }),
                 request('homepage_playlist').catch(() => ({})),
             ]);
             if (requestId !== revision) return;
