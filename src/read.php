@@ -198,24 +198,16 @@ function activity(?int $track, int $user, int $limit = 50): array
         JOIN users u ON u.id=a.actor JOIN tracks t ON t.id=a.track_id
         LEFT JOIN versions v ON v.id=a.version_id'
         . ' WHERE (t.disabled=0 OR t.creator=?)'
-        . (anonymousPresentation() ? " AND a.action NOT IN ('rating_added','rating_edited','rating_deleted',
-            'message_posted','message_edited','message_deleted')" : '')
         . ($track ? ' AND a.track_id=?' : '') . " ORDER BY a.id DESC LIMIT $fetch OFFSET $offset",
         $track ? [$user,$track] : [$user])->fetchAll();
     return ['rows' => array_slice($rows, 0, $limit), 'more' => count($rows) > $limit];
-}
-
-function anonymousPresentation(): bool
-{
-    return ($_GET['presentation'] ?? '') === 'anonymous';
 }
 
 // Active tracks are visible to every authenticated role, as in the Library.
 function notificationScope(): string
 {
     return 'FROM notifications n JOIN activity_log a ON a.id=n.activity_id
-        JOIN tracks t ON t.id=a.track_id WHERE n.recipient_id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=n.recipient_id)'
-        . (anonymousPresentation() ? " AND a.action='version_uploaded'" : '');
+        JOIN tracks t ON t.id=a.track_id WHERE n.recipient_id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=n.recipient_id)';
 }
 
 function unreadNotifications(int $recipient): array
@@ -235,7 +227,6 @@ function notifications(int $recipient, ?int $before): array
         LEFT JOIN track_messages m ON a.action='message_posted' AND m.track_id=t.id
             AND m.id=JSON_UNQUOTE(JSON_EXTRACT(a.details,'$.message_id'))
         WHERE n.recipient_id=? AND t.deleted=0 AND (t.disabled=0 OR t.creator=n.recipient_id)"
-        . (anonymousPresentation() ? " AND a.action='version_uploaded'" : '')
         . ($before === null ? '' : ' AND n.activity_id<?')
         . ' ORDER BY n.activity_id DESC LIMIT 21', $before === null ? [$recipient] : [$recipient,$before])->fetchAll();
     return ['rows'=>array_slice($rows, 0, 20), 'more'=>count($rows) > 20];
@@ -244,7 +235,6 @@ function notifications(int $recipient, ?int $before): array
 function readNotifications(int $recipient, ?int $id): array
 {
     sql('UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE recipient_id=? AND read_at IS NULL'
-        . (anonymousPresentation() ? " AND activity_id IN (SELECT id FROM activity_log WHERE action='version_uploaded')" : '')
         . ($id === null ? '' : ' AND activity_id=?'), $id === null ? [$recipient] : [$recipient,$id]);
     return unreadNotifications($recipient);
 }

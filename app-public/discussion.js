@@ -45,7 +45,7 @@ export function discussionView(track, {user, canReview, form, request, onCount, 
 
     function quotation(row) {
         if (row.reply_deleted) return 'Reply to a deleted message';
-        return row.reply_author + ' · ' + row.reply_excerpt;
+        return 'Anonymous · ' + row.reply_excerpt;
     }
 
     function renderMessage(row) {
@@ -76,7 +76,7 @@ export function discussionView(track, {user, canReview, form, request, onCount, 
         edit.dataset.edit = '';
         const actions = canReview && h('div', { class: 'thread-actions' }, button('Reply', () => {
             replyTo.value = row.id;
-            reference.textContent = 'Replying to ' + row.username + ' · ' + row.message.slice(0, 120);
+            reference.textContent = 'Replying to Anonymous · ' + row.message.slice(0, 120);
             reply.hidden = false;
             message.focus({ preventScroll: !pageScroll });
         }, 'thread-link'), own && edit,
@@ -84,7 +84,7 @@ export function discussionView(track, {user, canReview, form, request, onCount, 
             result => { accept(result); heading.focus({ preventScroll: true }); },
             { inline: true, confirm: 'Delete this message?' }));
         const node = h('article', { class: 'thread-message', 'data-message-id': row.id },
-            h('header', {}, h('strong', {}, row.username), h('span', { class: 'meta' },
+            h('header', {}, h('strong', {}, 'Anonymous'), h('span', { class: 'meta' },
                 h('time', { datetime: row.created_at.replace(' ', 'T') + 'Z' }, date(row.created_at)),
                 row.master_name && ' · ' + row.master_name, row.updated_at && ' · Edited')),
             quote, body, editBox, actions);

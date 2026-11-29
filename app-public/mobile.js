@@ -1,4 +1,5 @@
-import { h, button, link, field, select, text, badge, tagInput, hiddenFields, libraryTagHref, disabledTracksFilter } from './ui.js';
+import { h, button, link, field, select, text, badge, rating, tagInput, hiddenFields, libraryTagHref, disabledTracksFilter } from './ui.js';
+import { discussionView } from './discussion.js?v=anonymous-discussion';
 import { timecode } from './player.js';
 
 const $ = id => document.getElementById(id);
@@ -282,8 +283,9 @@ export function mobileApp({ request, artworkUrl, audio, current, play, notice, r
             'aria-label': 'Search tracks', placeholder: 'Search tracks…' }),
         h('div', { class: 'mobile-filter-fields' },
             field('Tags', text('tags', value('tags'), { maxlength: 512, placeholder: 'All tags' })),
+            field('Min. rating', select('rating', [['', 'Any rating'], ...[1, 2, 3, 4, 5].map(n => [n, n + ' / 5'])], value('rating'))),
             field('Sort', select('sort', [['', 'Latest activity'], ['oldest', 'Oldest activity'], ['title', 'Track title'],
-                ['tags', 'Tags']], value('sort')))),
+                ['rating', 'Rating'], ['tags', 'Tags']], value('sort')))),
         h('div', { class: 'mobile-filter-actions' }, data.has_disabled && disabledTracksFilter(value('disabled') === '1'), h('button', { class: 'primary' }, 'Apply'), link('Clear', '#library')));
         const rows = data.rows.map(row => {
             const go = '#listen/' + row.track_id;
@@ -296,15 +298,22 @@ export function mobileApp({ request, artworkUrl, audio, current, play, notice, r
             return h('article', { class: 'mobile-entry', 'data-disabled-track': !!row.disabled, 'data-version': row.version_id, 'data-title': row.title },
                 h('div', { class: 'mobile-tile' }, artwork(row.track_id, row.artwork, artworkUrl, 'mobile-art'), playButton),
                 h('div', { class: 'mobile-entry-info' }, detail, row.disabled && badge('Disabled', 'disabled-track-status'),
-                    row.name && h('p', {}, row.name), tagLinks(row.tags, query)));
+                    row.name && h('p', {}, row.name),
+                    tagLinks(row.tags, query),
+                    h('div', { class: 'mobile-entry-stats' }, rating(row.average, row.votes),
+                        h('span', { class: 'mobile-message-count', 'aria-label': row.message_count + ' messages' },
+                            h('i', { class: 'bubble', 'aria-hidden': 'true' }), row.message_count)),
+                    !!row.updated_since_rating && badge('Updated since your rating', 'review-status')));
         });
         return { page, element: h('section', { class: 'mobile-library' }, h('h1', {}, 'Library'), filters,
             rows.length ? h('div', { class: 'mobile-entries' }, rows) : h('p', { class: 'empty' }, 'No matching tracks.'),
             pagination(data, '#library', query)) };
     }
 
-    async function detail(id, { form, can }) {
-        const { row } = await request('library_target', { track: id, presentation: 'mobile' });
+    async function detail(id, { form, user, can, masterPanels }) {
+        const [{ row }, ratings] = await Promise.all([
+            request('library_target', { track: id, presentation: 'mobile' }), request('master_discussion', { track: id }),
+        ]);
         if (!row) throw new Error('This track is no longer available.');
         const query = libraryHash.split('?')[1];
         const tags = h('div', {}, tagLinks(row.tags, query));
@@ -320,14 +329,38 @@ export function mobileApp({ request, artworkUrl, audio, current, play, notice, r
             }, { inline: true }));
         const playButton = row.version_id && h('button', { type: 'button', class: 'mobile-master-play mobile-row-play',
             'data-title': row.title, 'data-version': row.version_id, onclick: () => start(row) }, '▶');
-        return { element: h('section', { class: 'mobile-detail' },
+        const count = h('span', { class: 'mobile-detail-count' }, row.message_count + ' messages');
+        const thread = discussionView(id, { user, canReview: can('review'), form, request, pageScroll: true,
+            onCount: data => { count.textContent = data.message_count + ' messages'; } });
+        thread.element.querySelector('.thread-heading h3').after(count);
+        const ratingBlock = h('div', { class: 'rating-columns mobile-ratings' });
+        function showRatings(data) {
+            const [summary, editor] = masterPanels(id, data, async () => {
+                const next = await request('master_discussion', { track: id });
+                if (!ratingBlock.isConnected) return;
+                showRatings(next);
+                if (document.activeElement === document.body) ratingBlock.querySelector('.your-rating h3')?.focus({ preventScroll: true });
+            });
+            const reviews = summary.querySelector('.reviews');
+            if (reviews?.children.length) {
+                reviews.removeAttribute('tabindex');
+                ratingBlock.replaceChildren(summary);
+                if (editor) ratingBlock.append(editor);
+                ratingBlock.append(h('details', { class: 'mobile-reviews', open: true }, h('summary', {}, 'Individual ratings and reviews'), reviews));
+            } else {
+                ratingBlock.replaceChildren(...[summary, editor].filter(Boolean));
+            }
+        }
+        showRatings(ratings);
+        return { load: thread.load, element: h('section', { class: 'mobile-detail' },
             h('header', { class: 'mobile-detail-heading' },
                 h('div', { class: 'mobile-tile' }, artwork(id, row.artwork, artworkUrl, 'mobile-art'), playButton),
                 h('div', {}, h('h1', {}, row.title),
                     badge(row.version_id ? 'Master · ' + row.name : 'No current master', 'mobile-master'))),
             row.track_description && h('p', { class: 'mobile-description' }, row.track_description),
             row.description && row.description !== row.track_description && h('p', { class: 'mobile-description' }, row.description),
-            h('div', { class: 'mobile-detail-tags' }, tags, tagForm)) };
+            h('div', { class: 'mobile-detail-tags' }, tags, tagForm),
+            ratingBlock, thread.element) };
     }
 
     async function hydratePlayback(item) {
