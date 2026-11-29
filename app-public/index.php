@@ -15,7 +15,7 @@ header('Cache-Control: no-store');
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="mobile.css" media="(max-width: 768px)">
 <link rel="stylesheet" href="homepage-player.css?v=homepage-link">
-<script type="module" src="app.js?v=library-expand-playback"></script>
+<script type="module" src="app.js?v=library-follow-playback"></script>
 </head>
 <body>
 <header class="top">

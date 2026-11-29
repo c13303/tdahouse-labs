@@ -9,6 +9,7 @@ import { publicHomepagePlayer } from './homepage-player.js?v=homepage-link';
 const $ = id => document.getElementById(id);
 const view = $('view');
 const audio = $('audio');
+const catalogTrackDetails = new WeakMap();
 const vinyl = $('vinyl');
 const showVinylArtwork = recordArtwork(vinyl);
 bindRecordPlayback(audio, vinyl);
@@ -361,11 +362,13 @@ async function library(query, openTrack) {
         entry.addEventListener('click', event => {
             if (!event.target.closest('a, button') && !window.getSelection()?.toString()) toggle();
         });
-        if (String(id) === openTrack) requestAnimationFrame(() => {
-            if (!entry.isConnected) return;
+        function reveal(block) {
+            if (!entry.isConnected || !details.hidden) return;
             open();
-            entry.scrollIntoView({ block: 'nearest' });
-        });
+            entry.scrollIntoView({ block });
+        }
+        catalogTrackDetails.set(entry, () => reveal('center'));
+        if (String(id) === openTrack) requestAnimationFrame(() => reveal('nearest'));
         return [entry, details];
     });
     return h('section', { class: 'catalog', 'aria-label': 'Library' },
@@ -427,6 +430,10 @@ function syncCatalog() {
     nextTrack.disabled = !next;
 }
 for (const event of ['play', 'pause', 'ended', 'emptied']) audio.addEventListener(event, syncCatalog);
+audio.addEventListener('play', () => {
+    const row = view.querySelector('.catalog-entry[data-track="' + playing?.track + '"]');
+    catalogTrackDetails.get(row)?.();
+});
 audio.addEventListener('ended', () => {
     if (mobileViewport.matches) {
         if (mobile.autoplay()) mobile.step(1);

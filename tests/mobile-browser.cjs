@@ -222,6 +222,23 @@ async function exercise(page, width) {
             const audio = document.querySelector('audio');
             return !audio.paused && new URL(audio.src).searchParams.get('version') === '101';
         });
+        await page.evaluate(() => {
+            const scrollIntoView = Element.prototype.scrollIntoView;
+            Element.prototype.scrollIntoView = function (options) {
+                if (this.matches('.catalog-entry')) this.dataset.scrolledIntoView = options.block;
+                return scrollIntoView.call(this, options);
+            };
+        });
+        await page.locator('#next-track').click();
+        const circuit = main.locator('.catalog-entry[data-track="2"]');
+        await circuit.locator('.expand[aria-expanded="true"]').waitFor();
+        assert.equal(await circuit.getAttribute('data-scrolled-into-view'), 'center');
+        assert.equal(await details('Poulain').getAttribute('aria-expanded'), 'false');
+        await page.locator('#autoplay').check();
+        await audio.evaluate(element => { element.playbackRate = 8; });
+        const archive = main.locator('.catalog-entry[data-track="4"]');
+        await archive.locator('.expand[aria-expanded="true"]').waitFor();
+        assert.equal(await archive.getAttribute('data-scrolled-into-view'), 'center');
     }
     for (const action of ['login', 'add_tag', 'read_notification', 'read_all_notifications']) {
         assert(mutations.includes(action), 'Missing ' + action);
