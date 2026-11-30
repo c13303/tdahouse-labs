@@ -6,7 +6,7 @@ const SECONDS_PER_REVOLUTION = 10;
 const FULL_TURN = 2 * Math.PI;
 const SCRUB_INTERVAL_MS = 100;
 
-export function publicHomepagePlayer(tracks, notice, requestedTrack) {
+export function publicHomepagePlayer(tracks, notice, requestedTrack, signedIn) {
     const audio = h('audio', { preload: 'metadata' });
     const record = h('div', { class: 'record' }, h('img', { alt: '', hidden: true, draggable: 'false' }));
     const vinyl = h('div', { class: 'homepage-vinyl', 'aria-hidden': 'true' }, record);
@@ -19,6 +19,7 @@ export function publicHomepagePlayer(tracks, notice, requestedTrack) {
         event.preventDefault();
         copyHomepageLink(share.href, notice);
     } }, 'Copy link');
+    const edit = signedIn ? h('a', { class: 'badge catalog-tag' }, 'Edit') : null;
     const value = h('output', { for: 'homepage-pitch' }, '0%');
     const pitch = h('input', { id: 'homepage-pitch', type: 'range', min: -12, max: 12, step: 0.1,
         value: 0, 'aria-label': 'Pitch', 'aria-valuetext': '0%' });
@@ -72,6 +73,10 @@ export function publicHomepagePlayer(tracks, notice, requestedTrack) {
         }
         share.href = homepageTrackUrl(track.id);
         share.setAttribute('aria-label', 'Copy homepage link for ' + track.title);
+        if (edit) {
+            edit.href = './#library?open=' + encodeURIComponent(track.id);
+            edit.setAttribute('aria-label', 'Edit ' + track.title);
+        }
         showArtwork(track.artwork);
         audio.src = track.audio;
         applyPitch();
@@ -228,7 +233,7 @@ export function publicHomepagePlayer(tracks, notice, requestedTrack) {
                 h('span', {}, '-12%'),
                 h('div', { class: 'homepage-pitch-slider' }, pitch, value),
                 h('span', {}, '+12%'))),
-        title, controls, h('div', { class: 'homepage-actions' }, download, share));
+        title, controls, h('div', { class: 'homepage-actions' }, download, share, edit));
     select();
     return {
         element,

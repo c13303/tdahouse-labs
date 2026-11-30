@@ -5,7 +5,7 @@ import { discussionView } from './discussion.js?v=anonymous-discussion';
 import { notificationCenter } from './notifications.js?v=anonymous-discussion';
 import { mobileApp, mobileViewport } from './mobile.js?v=library-homepage-link';
 import { player, recordArtwork, bindRecordPlayback } from './player.js';
-import { publicHomepagePlayer } from './homepage-player.js?v=branded-download';
+import { publicHomepagePlayer } from './homepage-player.js?v=homepage-edit';
 import { homepageTrackLink } from './homepage-link.js?v=library';
 
 const $ = id => document.getElementById(id);
@@ -608,7 +608,7 @@ async function render() {
                 content = h('p', { class: 'error', role: 'status' }, 'This track is unavailable.');
             } else if (tracks.length) {
                 if (playing) stopAudio();
-                homepage = publicHomepagePlayer(tracks, notice, requestedTrack);
+                homepage = publicHomepagePlayer(tracks, notice, requestedTrack, !!session?.user);
                 homepageKey = key;
                 content = h('div', { class: 'homepage-layout' }, homepage.element, login);
             } else content = login;
