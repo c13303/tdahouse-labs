@@ -339,9 +339,9 @@ async function exercise(page, width) {
         assert.equal(await sharedPlayer.getByRole('link', { name: 'Download Circuit' }).count(), 0);
         await sharedPlayer.getByRole('button', { name: 'Play', exact: true }).click();
         await sharedPlayer.getByRole('button', { name: 'Pause', exact: true }).waitFor();
-        const edit = sharedPlayer.getByRole('link', { name: 'Edit Circuit' });
-        assert.equal(await edit.evaluate(link => link.previousElementSibling.textContent), 'Copy link');
-        await edit.click();
+        const discussion = sharedPlayer.getByRole('link', { name: 'Discussion for Circuit' });
+        assert.equal(await discussion.evaluate(link => link.previousElementSibling.textContent), 'Copy link');
+        await discussion.click();
         await page.waitForURL('**/#library?open=2');
         await main.getByText('Current master: Mix 2').waitFor({ state: 'visible' });
         assert.equal(await expanded(), '2');
@@ -349,7 +349,7 @@ async function exercise(page, width) {
 
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto(new URL('/?track=2', url).href);
-        await edit.click();
+        await discussion.click();
         await page.waitForURL('**/#listen/2');
         await heading('Circuit').waitFor({ state: 'visible' });
         await main.getByText('More bass.', { exact: true }).waitFor({ state: 'visible' });
@@ -365,7 +365,7 @@ async function exercise(page, width) {
         await page.reload();
         await sharedPlayer.getByRole('heading', { name: 'Circuit', exact: true }).waitFor();
         assert.equal(await main.locator('.login').count(), 0);
-        assert.equal(await sharedPlayer.getByRole('link', { name: 'Edit Circuit' }).count(), 0);
+        assert.equal(await sharedPlayer.getByRole('link', { name: 'Discussion for Circuit' }).count(), 0);
         const downloadLink = sharedPlayer.getByRole('link', { name: 'Download Circuit' });
         assert.equal(await downloadLink.evaluate(link => link.nextElementSibling.textContent), 'Copy link');
         const [downloaded] = await Promise.all([page.waitForEvent('download'), downloadLink.click()]);

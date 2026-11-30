@@ -19,7 +19,7 @@ export function publicHomepagePlayer(tracks, notice, requestedTrack, signedIn) {
         event.preventDefault();
         copyHomepageLink(share.href, notice);
     } }, 'Copy link');
-    const edit = signedIn ? h('a', { class: 'badge catalog-tag' }, 'Edit') : null;
+    const discussion = signedIn ? h('a', { class: 'badge catalog-tag' }, 'Discussion') : null;
     const value = h('output', { for: 'homepage-pitch' }, '0%');
     const pitch = h('input', { id: 'homepage-pitch', type: 'range', min: -12, max: 12, step: 0.1,
         value: 0, 'aria-label': 'Pitch', 'aria-valuetext': '0%' });
@@ -73,9 +73,9 @@ export function publicHomepagePlayer(tracks, notice, requestedTrack, signedIn) {
         }
         share.href = homepageTrackUrl(track.id);
         share.setAttribute('aria-label', 'Copy homepage link for ' + track.title);
-        if (edit) {
-            edit.href = './#library?open=' + encodeURIComponent(track.id);
-            edit.setAttribute('aria-label', 'Edit ' + track.title);
+        if (discussion) {
+            discussion.href = './#library?open=' + encodeURIComponent(track.id);
+            discussion.setAttribute('aria-label', 'Discussion for ' + track.title);
         }
         showArtwork(track.artwork);
         audio.src = track.audio;
@@ -233,7 +233,7 @@ export function publicHomepagePlayer(tracks, notice, requestedTrack, signedIn) {
                 h('span', {}, '-12%'),
                 h('div', { class: 'homepage-pitch-slider' }, pitch, value),
                 h('span', {}, '+12%'))),
-        title, controls, h('div', { class: 'homepage-actions' }, download, share, edit));
+        title, controls, h('div', { class: 'homepage-actions' }, download, share, discussion));
     select();
     return {
         element,
