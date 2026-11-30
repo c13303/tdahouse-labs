@@ -5,7 +5,7 @@ import { discussionView } from './discussion.js?v=anonymous-discussion';
 import { notificationCenter } from './notifications.js?v=anonymous-discussion';
 import { mobileApp, mobileViewport } from './mobile.js?v=library-homepage-link';
 import { player, recordArtwork, bindRecordPlayback } from './player.js';
-import { publicHomepagePlayer } from './homepage-player.js?v=homepage-link';
+import { publicHomepagePlayer } from './homepage-player.js?v=homepage-download';
 import { homepageTrackLink } from './homepage-link.js?v=library';
 
 const $ = id => document.getElementById(id);
@@ -598,6 +598,7 @@ async function render() {
                 if (row?.version_id) tracks.unshift({
                     id: requestedTrack, title: row.title,
                     audio: endpoint('audio', { version: row.version_id }),
+                    download: can('download') ? endpoint('audio', { version: row.version_id, download: 1 }) : null,
                     artwork: row.artwork ? artworkUrl(row.track_id, row.artwork) : null,
                 });
             }

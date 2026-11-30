@@ -103,12 +103,17 @@
 .homepage-player .transport button { text-transform: uppercase; }
 .homepage-player .transport .play { background: var(--lime); min-width: 6ch; }
 .homepage-player .transport input { width: 100%; margin: 0; padding-inline: 0; }
-.homepage-share {
+.homepage-actions {
     justify-self: center;
     margin-top: -.45rem;
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .75rem;
+}
+.homepage-share {
     padding: .2rem .4rem;
     color: #595959;
-    font-size: .75rem;
     text-underline-offset: .2em;
 }
 

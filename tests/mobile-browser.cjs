@@ -332,6 +332,7 @@ async function exercise(page, width) {
         assert.equal(await main.locator('.login').count(), 0);
         assert.equal(await sharedPlayer.locator('audio').evaluate(element =>
             new URL(element.src).searchParams.get('version')), '102');
+        assert.equal(await sharedPlayer.getByRole('link', { name: 'Download Circuit' }).count(), 0);
         await sharedPlayer.getByRole('button', { name: 'Play', exact: true }).click();
         await sharedPlayer.getByRole('button', { name: 'Pause', exact: true }).waitFor();
 
@@ -344,6 +345,11 @@ async function exercise(page, width) {
         await page.reload();
         await sharedPlayer.getByRole('heading', { name: 'Circuit', exact: true }).waitFor();
         assert.equal(await main.locator('.login').count(), 0);
+        const downloadLink = sharedPlayer.getByRole('link', { name: 'Download Circuit' });
+        assert.equal(await downloadLink.evaluate(link => link.nextElementSibling.textContent), 'Copy link');
+        const [downloaded] = await Promise.all([page.waitForEvent('download'), downloadLink.click()]);
+        assert.equal(downloaded.suggestedFilename(), 'Circuit.mp3');
+        assert.equal(new URL(downloaded.url()).searchParams.get('track'), '2');
         await sharedPlayer.getByRole('button', { name: 'Play', exact: true }).click();
         await sharedPlayer.getByRole('button', { name: 'Pause', exact: true }).waitFor();
         await page.getByRole('link', { name: 'TDAHouse Labs' }).click();
