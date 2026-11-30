@@ -34,7 +34,7 @@ try {
         return;
     }
     if ($method === 'GET' && $action === 'homepage_playlist') {
-        jsonResponse(homepagePlaylist());
+        jsonResponse(homepagePlaylist(identifier('track', $_GET, true)));
         return;
     }
     if (in_array($method, ['GET', 'HEAD'], true) && in_array($action, ['homepage_audio', 'homepage_artwork'], true)) {

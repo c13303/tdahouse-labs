@@ -23,17 +23,22 @@ function homepagePlayerSettings(?array $user = null, bool $save = false): array
     return $settings;
 }
 
-function homepageEligibleTracks(?int $track = null, ?int $master = null): PDOStatement
+function homepageEligibleTracks(?int $track = null, ?int $master = null, ?int $priority = null): PDOStatement
 {
     $ratings = versionRatingSummarySql($track === null ? '' : 'WHERE version_id=?');
     $target = $track === null ? '' : 'AND t.id=? AND v.id=?';
+    $priorityOrder = $priority === null ? '' : '(t.id=?) DESC,';
+    $params = $track === null ? [] : [$master,$track,$master];
+    if ($priority !== null) {
+        $params[] = $priority;
+    }
     return sql("SELECT t.id,t.title,t.artwork_key,v.id AS master_id,v.file_key
         FROM homepage_player_settings s
         JOIN tracks t ON t.deleted=0 AND t.disabled=0
         JOIN versions v ON v.id=t.master_id AND v.track_id=t.id AND v.deleted=0
         JOIN ($ratings) r ON r.version_id=v.id AND r.average>=s.minimum_rating
         WHERE s.id=1 AND s.enabled=1 $target
-        ORDER BY t.updated_at DESC,t.id DESC", $track === null ? [] : [$master,$track,$master]);
+        ORDER BY $priorityOrder t.updated_at DESC,t.id DESC", $params);
 }
 
 function homepageHasAudio(string $key): bool
@@ -49,13 +54,13 @@ function homepageHasAudio(string $key): bool
     }
 }
 
-function homepagePlaylist(): array
+function homepagePlaylist(?int $requestedTrack = null): array
 {
     $tracks = [];
     if (!homepagePlayerSettings()['enabled']) {
         return ['tracks'=>$tracks];
     }
-    foreach (homepageEligibleTracks() as $row) {
+    foreach (homepageEligibleTracks(priority: $requestedTrack) as $row) {
         if (!homepageHasAudio($row['file_key'])) {
             continue;
         }

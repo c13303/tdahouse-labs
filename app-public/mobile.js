@@ -1,6 +1,7 @@
 import { h, button, link, field, select, text, badge, rating, tagInput, hiddenFields, libraryTagHref, disabledTracksFilter } from './ui.js';
 import { discussionView } from './discussion.js?v=anonymous-discussion';
 import { timecode } from './player.js';
+import { homepageTrackLink } from './homepage-link.js?v=library';
 
 const $ = id => document.getElementById(id);
 export const mobileViewport = matchMedia('(max-width: 768px)');
@@ -299,7 +300,7 @@ export function mobileApp({ request, artworkUrl, audio, current, play, notice, r
                 h('div', { class: 'mobile-tile' }, artwork(row.track_id, row.artwork, artworkUrl, 'mobile-art'), playButton),
                 h('div', { class: 'mobile-entry-info' }, detail, row.disabled && badge('Disabled', 'disabled-track-status'),
                     row.name && h('p', {}, row.name),
-                    tagLinks(row.tags, query),
+                    tagLinks(row.tags, query), homepageTrackLink(row.track_id, row.title),
                     h('div', { class: 'mobile-entry-stats' }, rating(row.average, row.votes),
                         h('span', { class: 'mobile-message-count', 'aria-label': row.message_count + ' messages' },
                             h('i', { class: 'bubble', 'aria-hidden': 'true' }), row.message_count)),
@@ -359,7 +360,7 @@ export function mobileApp({ request, artworkUrl, audio, current, play, notice, r
                     badge(row.version_id ? 'Master · ' + row.name : 'No current master', 'mobile-master'))),
             row.track_description && h('p', { class: 'mobile-description' }, row.track_description),
             row.description && row.description !== row.track_description && h('p', { class: 'mobile-description' }, row.description),
-            h('div', { class: 'mobile-detail-tags' }, tags, tagForm),
+            h('div', { class: 'mobile-detail-tags' }, tags, tagForm, homepageTrackLink(id, row.title)),
             ratingBlock, thread.element) };
     }
 

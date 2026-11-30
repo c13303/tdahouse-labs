@@ -5,6 +5,7 @@
     align-items: start;
 }
 .homepage-layout .login { margin: clamp(1rem, 4vh, 3rem) 0 0; justify-self: end; }
+.homepage-layout > .homepage-player:only-child { grid-column: 1 / -1; }
 .homepage-player {
     --record-size: min(100%, 460px);
     --pitch-width: 5.65rem;

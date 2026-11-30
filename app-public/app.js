@@ -3,9 +3,10 @@ import { trackView, createView } from './track.js?v=homepage-link';
 import { events } from './events.js?v=anonymous-discussion';
 import { discussionView } from './discussion.js?v=anonymous-discussion';
 import { notificationCenter } from './notifications.js?v=anonymous-discussion';
-import { mobileApp, mobileViewport } from './mobile.js?v=anonymous-discussion';
+import { mobileApp, mobileViewport } from './mobile.js?v=library-homepage-link';
 import { player, recordArtwork, bindRecordPlayback } from './player.js';
 import { publicHomepagePlayer } from './homepage-player.js?v=homepage-link';
+import { homepageTrackLink } from './homepage-link.js?v=library';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -15,6 +16,7 @@ const showVinylArtwork = recordArtwork(vinyl);
 bindRecordPlayback(audio, vinyl);
 let session;
 let homepage;
+let homepageKey;
 let playing;
 let revision = 0;
 let workspace;
@@ -362,7 +364,7 @@ async function library(query, openTrack) {
         const rowTags = h('td', {}, row.tags.map(tagLink));
         const entry = h('tr', { class: 'catalog-entry', 'data-disabled-track': !!row.disabled, 'data-track': id, 'data-version': row.version_id, 'data-title': row.title },
             controls,
-            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), row.disabled && badge('Disabled', 'disabled-track-status'), status)),
+            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), row.disabled && badge('Disabled', 'disabled-track-status'), status, homepageTrackLink(id, row.title))),
             rowTags, activityCell, score,
             h('td', { class: 'catalog-discussion' }, indicator),
             h('td', { class: 'catalog-actions' }, can('manage') && manageVersions(id)));
@@ -542,19 +544,24 @@ mobileViewport.addEventListener('change', render);
 
 async function render() {
     const requestId = ++revision;
-    if (session?.user && homepage) {
+    const requestedTrack = !location.hash ? new URLSearchParams(location.search).get('track') : null;
+    const standalone = requestedTrack !== null;
+    const homepageMode = standalone || !session?.user;
+    const key = JSON.stringify([requestedTrack, session?.user?.id]);
+    if (homepage && (!homepageMode || homepageKey !== key)) {
         homepage.stop();
         homepage = null;
     }
+    document.querySelector('.brand').href = standalone ? new URL('./', location.href) : '#library';
     const [route, search = ''] = (location.hash.slice(1) || 'library').split('?');
     let [page, id = ''] = route.split('/');
     let query = new URLSearchParams(search);
-    $('account-bar').hidden = !session?.user;
+    $('account-bar').hidden = standalone || !session?.user;
     notifications.setUser(session?.user?.id);
     query.delete('author');
     if (query.get('sort') === 'author') query.delete('sort');
     const onMobile = mobileViewport.matches;
-    const resolved = mobile.route(page, id, query, session?.user?.id);
+    const resolved = mobile.route(page, id, query, standalone ? null : session?.user?.id);
     ({ page, id } = resolved);
     query = resolved.query || query;
     const mobileHash = !onMobile && ['listen', 'notifications', 'now-playing'].includes(page);
@@ -565,26 +572,35 @@ async function render() {
         if (track) query.set('open', track);
     }
     $('admin-link').hidden = onMobile || !can('admin');
-    $('new-track-action').hidden = onMobile || !can('manage') || ['track', 'new', 'activity', 'admin'].includes(page);
+    $('new-track-action').hidden = standalone || onMobile || !can('manage') || ['track', 'new', 'activity', 'admin'].includes(page);
     if (page !== 'track' || workspace?.id !== id || !session?.user) workspace = null;
     try {
         let content;
         let loaded;
         let notificationView;
         if (!onMobile || page !== 'notifications' || !session?.user) notifications.present(onMobile);
-        if (!session?.user) {
+        if (homepageMode) {
             if (homepage) return;
-            const login = signIn();
-            const { tracks = [] } = await request('homepage_playlist').catch(() => ({}));
-            if (requestId !== revision) return;
-            const requestedTrack = new URLSearchParams(location.search).get('track');
-            if (requestedTrack && !tracks.some(track => track.id === requestedTrack)) {
-                notice('This track is no longer available on the homepage.');
+            const validTrack = /^[1-9]\d{0,18}$/.test(requestedTrack ?? '');
+            const { tracks = [] } = standalone && !validTrack ? {} :
+                await request('homepage_playlist', standalone ? { track: requestedTrack } : {}).catch(() => ({}));
+            if (standalone && validTrack && session?.user && !tracks.some(track => track.id === requestedTrack)) {
+                const { row } = await request('library_target', { track: requestedTrack, presentation: 'mobile' }).catch(() => ({}));
+                if (row?.version_id) tracks.unshift({
+                    id: requestedTrack, title: row.title,
+                    audio: endpoint('audio', { version: row.version_id }),
+                    artwork: row.artwork ? artworkUrl(row.track_id, row.artwork) : null,
+                });
             }
-            if (tracks.length) {
-                const playback = publicHomepagePlayer(tracks, notice, requestedTrack);
-                content = h('div', { class: 'homepage-layout' }, playback.element, login);
-                homepage = playback;
+            if (requestId !== revision) return;
+            const login = !standalone && signIn();
+            if (standalone && !tracks.some(track => track.id === requestedTrack)) {
+                content = h('p', { class: 'error', role: 'status' }, 'This track is unavailable.');
+            } else if (tracks.length) {
+                if (playing) stopAudio();
+                homepage = publicHomepagePlayer(tracks, notice, requestedTrack);
+                homepageKey = key;
+                content = h('div', { class: 'homepage-layout' }, homepage.element, login);
             } else content = login;
         }
         else if (onMobile) {
@@ -633,7 +649,7 @@ async function render() {
         if (requestId === revision) {
             view.replaceChildren(content);
             homepage?.sync();
-            if (onMobile && session?.user) {
+            if (onMobile && !homepageMode) {
                 if (notificationView) notifications.present(true, notificationView);
                 mobile.enter(page, libraryHash, loaded);
             }
@@ -649,7 +665,7 @@ async function render() {
 }
 
 document.addEventListener('keydown', event => {
-    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || !session?.user || mobileViewport.matches
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || $('account-bar').hidden || mobileViewport.matches
         || event.target.closest('input, textarea, select, [contenteditable]')) return;
     event.preventDefault();
     $('search').focus();

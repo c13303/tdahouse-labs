@@ -39,6 +39,7 @@ async function exercise(page, width) {
     const tracks = [fixture(1, 'Poulain'), fixture(2, 'Circuit'), fixture(3, 'Riven')];
     const otherTracks = Array.from({ length: 12 }, (_, index) => fixture(4 + index, 'Archive ' + index));
     let user = null;
+    let publicTracks = [];
     let own = null;
     const messages = [{ id: 1, author_id: 9, username: 'producer', message: 'More bass.',
         created_at: '2026-11-25 17:30:00', master_name: 'Mix 1' }];
@@ -56,7 +57,7 @@ async function exercise(page, width) {
         if (form) mutations.push(action);
         switch (action) {
             case 'session': return json({ user, csrf: 'browser-fixture' });
-            case 'homepage_playlist': return json({ tracks: [] });
+            case 'homepage_playlist': return json({ tracks: publicTracks });
             case 'login':
                 user = { id: 7, username: 'listener', role: 'house', permissions: ['manage', 'review', 'tag', 'download'] };
                 return json({ user });
@@ -103,6 +104,7 @@ async function exercise(page, width) {
             case 'read_notification':
             case 'read_all_notifications': unread = false; return json({});
             case 'artwork': return route.fulfill({ status: 404 });
+            case 'homepage_audio':
             case 'audio': return route.fulfill({ path: sample, contentType: 'audio/mpeg' });
             default: throw new Error('Unexpected action ' + action);
         }
@@ -122,6 +124,8 @@ async function exercise(page, width) {
     await heading('Library').waitFor({ state: 'visible' });
     await fits();
     assert.equal(await main.locator('table').count(), 0);
+    assert.equal(await main.getByRole('link', { name: 'Open homepage player for Circuit' }).getAttribute('href'),
+        new URL('/?track=2', url).href);
     await page.evaluate(() => window.scrollTo(0, 430));
     await main.getByRole('link', { name: 'Archive 2', exact: true }).click();
     await heading('Archive 2').waitFor({ state: 'visible' });
@@ -289,6 +293,31 @@ async function exercise(page, width) {
         await audio.evaluate(element => { element.playbackRate = 8; });
         await waitForPlayback('104');
         assert.equal(await expanded(), '2');
+
+        const sharedPlayer = main.getByRole('region', { name: 'Homepage player' });
+        await main.getByRole('link', { name: 'Open homepage player for Circuit' }).click();
+        await page.waitForURL('**/?track=2');
+        await sharedPlayer.getByRole('heading', { name: 'Circuit', exact: true }).waitFor();
+        assert.equal(await main.locator('.login').count(), 0);
+        assert.equal(await sharedPlayer.locator('audio').evaluate(element =>
+            new URL(element.src).searchParams.get('version')), '102');
+        await sharedPlayer.getByRole('button', { name: 'Play', exact: true }).click();
+        await sharedPlayer.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+
+        user = null;
+        await page.reload();
+        await main.getByText('This track is unavailable.', { exact: true }).waitFor();
+        assert.equal(await main.locator('.login').count(), 0);
+        publicTracks = tracks.slice(0, 2).map(row => ({ id: String(row.track_id), title: row.title,
+            audio: 'api.php?action=homepage_audio&track=' + row.track_id, artwork: null }));
+        await page.reload();
+        await sharedPlayer.getByRole('heading', { name: 'Circuit', exact: true }).waitFor();
+        assert.equal(await main.locator('.login').count(), 0);
+        await sharedPlayer.getByRole('button', { name: 'Play', exact: true }).click();
+        await sharedPlayer.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+        await page.getByRole('link', { name: 'TDAHouse Labs' }).click();
+        await heading('Sign in').waitFor();
+        await sharedPlayer.getByRole('heading', { name: 'Poulain', exact: true }).waitFor();
     }
     for (const action of ['login', 'rate', 'unrate', 'post_message', 'edit_message', 'delete_message', 'add_tag', 'read_notification', 'read_all_notifications']) {
         assert(mutations.includes(action), 'Missing ' + action);
