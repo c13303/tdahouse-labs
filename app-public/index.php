@@ -12,10 +12,10 @@ header('Cache-Control: no-store');
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>TDAHouse Labs</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="style.css?v=anonymous-discussion">
+<link rel="stylesheet" href="style.css?v=library-thumbnails">
 <link rel="stylesheet" href="mobile.css" media="(max-width: 768px)">
 <link rel="stylesheet" href="homepage-player.css?v=library-homepage-link">
-<script type="module" src="app.js?v=library-homepage-link"></script>
+<script type="module" src="app.js?v=library-thumbnails"></script>
 </head>
 <body>
 <header class="top">

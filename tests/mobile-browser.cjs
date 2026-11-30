@@ -33,7 +33,7 @@ async function exercise(page, width) {
     };
     const fixture = (id, title) => ({
         track_id: id, version_id: id + 100, title, name: 'Mix ' + id, username: 'producer',
-        tags: [tag], artwork: null, votes: 3, average: 4, message_count: 1,
+        tags: [tag], artwork: id === 1 ? 'fixture-artwork' : null, votes: 3, average: 4, message_count: 1,
         updated_since_rating: true, description: 'Full master description.',
     });
     const tracks = [fixture(1, 'Poulain'), fixture(2, 'Circuit'), fixture(3, 'Riven')];
@@ -103,7 +103,8 @@ async function exercise(page, width) {
             case 'notifications': return json({ rows: [{ ...notification, read_at: unread ? null : notification.created_at }] });
             case 'read_notification':
             case 'read_all_notifications': unread = false; return json({});
-            case 'artwork': return route.fulfill({ status: 404 });
+            case 'artwork': return route.fulfill({ contentType: 'image/png', body: Buffer.from(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=', 'base64') });
             case 'homepage_audio':
             case 'audio': return route.fulfill({ path: sample, contentType: 'audio/mpeg' });
             default: throw new Error('Unexpected action ' + action);
@@ -269,6 +270,26 @@ async function exercise(page, width) {
     if (width === 390) {
         const details = title => btn('Details for ' + title, main);
         const expanded = () => main.locator('.catalog-entry[data-expanded]').getAttribute('data-track');
+        const poulain = main.locator('.catalog-entry[data-track="1"]');
+        const thumbnail = poulain.locator('.catalog-thumbnail img');
+        assert.equal(await thumbnail.isVisible(), false);
+        await details('Poulain').click();
+        await thumbnail.waitFor({ state: 'visible' });
+        await page.waitForFunction(() => document.querySelector('.catalog-thumbnail img')?.naturalWidth > 0);
+        for (const desktopWidth of [769, 1024, 1366, 1920]) {
+            await page.setViewportSize({ width: desktopWidth, height: 768 });
+            const heights = await poulain.evaluate(row => {
+                const thumbnail = row.querySelector('.catalog-thumbnail');
+                const withThumbnail = row.getBoundingClientRect().height;
+                thumbnail.style.display = 'none';
+                const withoutThumbnail = row.getBoundingClientRect().height;
+                thumbnail.style.removeProperty('display');
+                return { withThumbnail, withoutThumbnail };
+            });
+            assert(heights.withThumbnail <= heights.withoutThumbnail * 1.5, JSON.stringify({ desktopWidth, ...heights }));
+        }
+        await page.setViewportSize({ width: 1366, height: 768 });
+        assert.equal(await main.locator('.catalog-entry[data-track="2"] .catalog-thumbnail').count(), 0);
         const waitForPlayback = version => page.waitForFunction(version => {
             const audio = document.querySelector('audio');
             return !audio.paused && new URL(audio.src).searchParams.get('version') === version;

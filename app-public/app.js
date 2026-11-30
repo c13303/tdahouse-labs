@@ -362,9 +362,13 @@ async function library(query, openTrack) {
         };
         updateCount(row);
         const rowTags = h('td', {}, row.tags.map(tagLink));
+        const thumbnail = row.artwork && h('span', { class: 'catalog-thumbnail' },
+            h('img', { src: artworkUrl(id, row.artwork), alt: '', loading: 'lazy' }));
+        const title = h('div', { class: 'catalog-title' }, h('strong', {}, row.title),
+            row.disabled && badge('Disabled', 'disabled-track-status'), status, homepageTrackLink(id, row.title));
         const entry = h('tr', { class: 'catalog-entry', 'data-disabled-track': !!row.disabled, 'data-track': id, 'data-version': row.version_id, 'data-title': row.title },
             controls,
-            h('td', {}, h('div', { class: 'catalog-title' }, h('strong', {}, row.title), row.disabled && badge('Disabled', 'disabled-track-status'), status, homepageTrackLink(id, row.title))),
+            h('td', {}, h('div', { class: 'catalog-track' }, thumbnail, title)),
             rowTags, activityCell, score,
             h('td', { class: 'catalog-discussion' }, indicator),
             h('td', { class: 'catalog-actions' }, can('manage') && manageVersions(id)));
