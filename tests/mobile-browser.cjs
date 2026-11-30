@@ -267,6 +267,16 @@ async function exercise(page, width) {
     await page.goto(new URL('/#library?author=producer&sort=author&open=1', url).href);
     await page.waitForURL(/#library\?open=1$/);
     await main.getByText('Current master: Mix 1').waitFor({ state: 'visible' });
+    const columns = await main.getByRole('columnheader').allTextContents();
+    assert.deepEqual(columns.slice(2, 4), ['Download', 'Tags']);
+    const download = main.locator('.catalog-entry[data-track="1"] td').nth(2)
+        .getByRole('link', { name: 'Download Poulain' });
+    if (width === 390) {
+        assert.equal(await download.count(), 0);
+    } else {
+        assert.equal(await download.getAttribute('href'), 'api.php?version=101&download=1&action=audio');
+    }
+    assert.equal(await main.locator('#discussion-1 td').getAttribute('colspan'), String(columns.length));
     if (width === 390) {
         const details = title => btn('Details for ' + title, main);
         const expanded = () => main.locator('.catalog-entry[data-expanded]').getAttribute('data-track');

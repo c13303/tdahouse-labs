@@ -369,10 +369,15 @@ async function library(query, openTrack) {
         const entry = h('tr', { class: 'catalog-entry', 'data-disabled-track': !!row.disabled, 'data-track': id, 'data-version': row.version_id, 'data-title': row.title },
             controls,
             h('td', {}, h('div', { class: 'catalog-track' }, thumbnail, title)),
+            h('td', {}, row.version_id && can('download') && h('a', {
+                class: 'badge catalog-tag',
+                href: endpoint('audio', { version: row.version_id, download: 1 }),
+                'aria-label': 'Download ' + row.title,
+            }, 'Download')),
             rowTags, activityCell, score,
             h('td', { class: 'catalog-discussion' }, indicator),
             h('td', { class: 'catalog-actions' }, can('manage') && manageVersions(id)));
-        const cell = h('td', { colspan: 7 });
+        const cell = h('td', { colspan: 8 });
         const discussion = h('tr', { class: 'discussion-row', id: detailId, hidden: true }, cell);
         let loadId = 0;
         let thread;
@@ -476,7 +481,7 @@ async function library(query, openTrack) {
         rows.length ? h('div', { class: 'table-wrap' }, h('table', {},
             h('thead', {}, h('tr', {}, [
                 h('span', { class: 'visually-hidden' }, 'Discussion and playback'),
-                sortable('Track', 'title'), 'Tags',
+                sortable('Track', 'title'), 'Download', 'Tags',
                 sortable('Last activity', 'oldest'),
                 sortable('Rating', 'rating'), 'Discussion',
                 h('span', { class: 'visually-hidden' }, 'Track workspace'),

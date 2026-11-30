@@ -15,7 +15,7 @@ header('Cache-Control: no-store');
 <link rel="stylesheet" href="style.css?v=library-thumbnails">
 <link rel="stylesheet" href="mobile.css" media="(max-width: 768px)">
 <link rel="stylesheet" href="homepage-player.css?v=library-homepage-link">
-<script type="module" src="app.js?v=library-thumbnails"></script>
+<script type="module" src="app.js?v=library-download"></script>
 </head>
 <body>
 <header class="top">
