@@ -125,6 +125,7 @@ async function exercise(page, width) {
     await page.evaluate(() => window.scrollTo(0, 430));
     await main.getByRole('link', { name: 'Archive 2', exact: true }).click();
     await heading('Archive 2').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('audio').getAttribute('src'), null);
     await page.goBack();
     await heading('Library').waitFor({ state: 'visible' });
     assert((await page.evaluate(() => scrollY)) > 300);
@@ -263,40 +264,31 @@ async function exercise(page, width) {
     await main.getByText('Current master: Mix 1').waitFor({ state: 'visible' });
     if (width === 390) {
         const details = title => btn('Details for ' + title, main);
-        await details('Circuit').click();
-        await page.waitForFunction(() => {
+        const expanded = () => main.locator('.catalog-entry[data-expanded]').getAttribute('data-track');
+        const waitForPlayback = version => page.waitForFunction(version => {
             const audio = document.querySelector('audio');
-            return !audio.paused && new URL(audio.src).searchParams.get('version') === '102';
-        });
-        await audio.evaluate(element => {
-            new MutationObserver(() => { element.dataset.sourceChanged = 'true'; })
-                .observe(element, { attributes: true, attributeFilter: ['src'] });
-        });
+            return !audio.paused && new URL(audio.src).searchParams.get('version') === version;
+        }, version);
+        assert.equal(await audio.getAttribute('src'), null);
         await details('Circuit').click();
-        await details('Circuit').click();
-        assert(await audio.evaluate(element => !element.paused && !element.dataset.sourceChanged));
-        await main.getByText('Poulain', { exact: true }).click();
-        await page.waitForFunction(() => {
-            const audio = document.querySelector('audio');
-            return !audio.paused && new URL(audio.src).searchParams.get('version') === '101';
-        });
-        await page.evaluate(() => {
-            const scrollIntoView = Element.prototype.scrollIntoView;
-            Element.prototype.scrollIntoView = function (options) {
-                if (this.matches('.catalog-entry')) this.dataset.scrolledIntoView = options.block;
-                return scrollIntoView.call(this, options);
-            };
-        });
+        assert.equal(await expanded(), '2');
+        assert.equal(await audio.getAttribute('src'), null);
+        await btn('Play Poulain', main).click();
+        await waitForPlayback('101');
+        assert.equal(await expanded(), '2');
+        const playingSource = await audio.getAttribute('src');
+        await main.getByRole('button', { name: /^Discussion for Poulain/ }).click();
+        assert.equal(await expanded(), '1');
+        await main.getByText('Circuit', { exact: true }).click();
+        assert.equal(await expanded(), '2');
+        assert.equal(await audio.getAttribute('src'), playingSource);
         await page.locator('#next-track').click();
-        const circuit = main.locator('.catalog-entry[data-track="2"]');
-        await circuit.locator('.expand[aria-expanded="true"]').waitFor();
-        assert.equal(await circuit.getAttribute('data-scrolled-into-view'), 'center');
-        assert.equal(await details('Poulain').getAttribute('aria-expanded'), 'false');
+        await waitForPlayback('102');
+        assert.equal(await expanded(), '2');
         await page.locator('#autoplay').check();
         await audio.evaluate(element => { element.playbackRate = 8; });
-        const archive = main.locator('.catalog-entry[data-track="4"]');
-        await archive.locator('.expand[aria-expanded="true"]').waitFor();
-        assert.equal(await archive.getAttribute('data-scrolled-into-view'), 'center');
+        await waitForPlayback('104');
+        assert.equal(await expanded(), '2');
     }
     for (const action of ['login', 'rate', 'unrate', 'post_message', 'edit_message', 'delete_message', 'add_tag', 'read_notification', 'read_all_notifications']) {
         assert(mutations.includes(action), 'Missing ' + action);

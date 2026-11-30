@@ -10,7 +10,6 @@ import { publicHomepagePlayer } from './homepage-player.js?v=homepage-link';
 const $ = id => document.getElementById(id);
 const view = $('view');
 const audio = $('audio');
-const catalogTrackDetails = new WeakMap();
 const vinyl = $('vinyl');
 const showVinylArtwork = recordArtwork(vinyl);
 bindRecordPlayback(audio, vinyl);
@@ -353,7 +352,7 @@ async function library(query, openTrack) {
         const score = h('td', { class: 'catalog-score' }, rating(row.average, row.votes));
         const count = h('span', {}, row.message_count);
         const indicator = h('button', { type: 'button', class: 'discussion-count', 'aria-controls': detailId,
-            'aria-expanded': 'false', onclick: () => openAndPlay(true) }, h('span', { class: 'bubble', 'aria-hidden': 'true' }), count);
+            'aria-expanded': 'false', onclick: () => open(true) }, h('span', { class: 'bubble', 'aria-hidden': 'true' }), count);
         const updateCount = data => {
             count.textContent = data.message_count;
             indicator.setAttribute('aria-label', 'Discussion for ' + row.title + ' (' + data.message_count + ')');
@@ -450,26 +449,18 @@ async function library(query, openTrack) {
             thread.load();
             loadRatings();
         }
-        function openAndPlay(focus = false) {
-            open(focus);
-            if (row.version_id && (playing?.track !== String(id) || audio.paused)) {
-                play(id, row.version_id, row.title, row.name);
-            }
-        }
         function toggle() {
-            if (discussion.hidden) openAndPlay();
+            if (discussion.hidden) open();
             else close();
         }
         entry.addEventListener('click', event => {
             if (!event.target.closest('a, button') && !window.getSelection()?.toString()) toggle();
         });
-        function reveal(block) {
+        if (String(id) === openTrack) requestAnimationFrame(() => {
             if (!entry.isConnected || !discussion.hidden) return;
             open();
-            entry.scrollIntoView({ block });
-        }
-        catalogTrackDetails.set(entry, () => reveal('center'));
-        if (String(id) === openTrack) requestAnimationFrame(() => reveal('nearest'));
+            entry.scrollIntoView({ block: 'nearest' });
+        });
         return [entry, discussion];
     });
     return h('section', { class: 'catalog', 'aria-label': 'Library' },
@@ -532,10 +523,6 @@ function syncCatalog() {
     nextTrack.disabled = !next;
 }
 for (const event of ['play', 'pause', 'ended', 'emptied']) audio.addEventListener(event, syncCatalog);
-audio.addEventListener('play', () => {
-    const row = view.querySelector('.catalog-entry[data-track="' + playing?.track + '"]');
-    catalogTrackDetails.get(row)?.();
-});
 audio.addEventListener('ended', () => {
     if (mobileViewport.matches) {
         if (mobile.autoplay()) mobile.step(1);

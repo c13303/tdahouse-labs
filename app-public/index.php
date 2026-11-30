@@ -15,7 +15,7 @@ header('Cache-Control: no-store');
 <link rel="stylesheet" href="style.css?v=anonymous-discussion">
 <link rel="stylesheet" href="mobile.css" media="(max-width: 768px)">
 <link rel="stylesheet" href="homepage-player.css?v=homepage-link">
-<script type="module" src="app.js?v=anonymous-discussion"></script>
+<script type="module" src="app.js?v=separate-library-playback"></script>
 </head>
 <body>
 <header class="top">
