@@ -62,11 +62,10 @@ export function publicHomepagePlayer(tracks, notice, requestedTrack) {
         const track = tracks[index];
         selection = { version: track.id, title: track.title };
         title.textContent = track.title;
-        const downloadUrl = track.download === undefined ? track.audio : track.download;
+        const downloadUrl = track.download;
         download.hidden = !downloadUrl;
         if (downloadUrl) {
             download.href = downloadUrl;
-            download.download = track.title + '.mp3';
             download.setAttribute('aria-label', 'Download ' + track.title);
         } else {
             download.removeAttribute('href');

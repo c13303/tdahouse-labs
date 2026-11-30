@@ -167,12 +167,20 @@ function streamAudioFile(string $key, ?string $downloadName = null, bool $public
     }
     $size = fstat($file)['size'];
     $offset = 0;
-    if ($public) {
+    $tag = '';
+    if ($public || $downloadName !== null) {
         $offset = mp3FrameStart($file);
         if ($offset === null || ($size = publicMp3End($file, $offset, $size) - $offset) <= 0) {
             fclose($file);
             fail(404, 'Audio not found.');
         }
+    }
+    if ($downloadName !== null) {
+        // ID3v2.3 TPE1 frame with an ISO-8859-1 artist value.
+        $artist = "\x00TDAHouse";
+        $frame = 'TPE1' . pack('N', strlen($artist)) . "\x00\x00" . $artist;
+        $tag = "ID3\x03\x00\x00\x00\x00\x00" . chr(strlen($frame)) . $frame;
+        $size += strlen($tag);
     }
     $start = 0;
     $end = $size - 1;
@@ -206,10 +214,16 @@ function streamAudioFile(string $key, ?string $downloadName = null, bool $public
     header('Content-Type: audio/mpeg');
     header('Content-Length: ' . $length);
     if ($downloadName !== null) {
-        header("Content-Disposition: attachment; filename=\"audio.mp3\"; filename*=UTF-8''" . rawurlencode($downloadName . '.mp3'));
+        $name = str_starts_with($downloadName, 'TDAHouse - ') ? $downloadName : 'TDAHouse - ' . $downloadName;
+        header("Content-Disposition: attachment; filename=\"TDAHouse - audio.mp3\"; filename*=UTF-8''" . rawurlencode($name . '.mp3'));
     }
     if ($_SERVER['REQUEST_METHOD'] !== 'HEAD') {
-        fseek($file, $offset + $start);
+        if ($start < strlen($tag)) {
+            $part = substr($tag, $start, $length);
+            echo $part;
+            $length -= strlen($part);
+        }
+        fseek($file, $offset + max(0, $start - strlen($tag)));
         while ($length > 0 && !connection_aborted()) {
             $chunk = fread($file, min($length, 131072));
             if ($chunk === false || $chunk === '') {

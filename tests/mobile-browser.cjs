@@ -105,7 +105,11 @@ async function exercise(page, width) {
             case 'read_all_notifications': unread = false; return json({});
             case 'artwork': return route.fulfill({ contentType: 'image/png', body: Buffer.from(
                 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=', 'base64') });
-            case 'homepage_audio':
+            case 'homepage_audio': {
+                const headers = params.get('download') === '1'
+                    ? { 'Content-Disposition': 'attachment; filename="TDAHouse - Circuit.mp3"' } : {};
+                return route.fulfill({ path: sample, contentType: 'audio/mpeg', headers });
+            }
             case 'audio': return route.fulfill({ path: sample, contentType: 'audio/mpeg' });
             default: throw new Error('Unexpected action ' + action);
         }
@@ -341,14 +345,15 @@ async function exercise(page, width) {
         await main.getByText('This track is unavailable.', { exact: true }).waitFor();
         assert.equal(await main.locator('.login').count(), 0);
         publicTracks = tracks.slice(0, 2).map(row => ({ id: String(row.track_id), title: row.title,
-            audio: 'api.php?action=homepage_audio&track=' + row.track_id, artwork: null }));
+            audio: 'api.php?action=homepage_audio&track=' + row.track_id,
+            download: 'api.php?action=homepage_audio&track=' + row.track_id + '&download=1', artwork: null }));
         await page.reload();
         await sharedPlayer.getByRole('heading', { name: 'Circuit', exact: true }).waitFor();
         assert.equal(await main.locator('.login').count(), 0);
         const downloadLink = sharedPlayer.getByRole('link', { name: 'Download Circuit' });
         assert.equal(await downloadLink.evaluate(link => link.nextElementSibling.textContent), 'Copy link');
         const [downloaded] = await Promise.all([page.waitForEvent('download'), downloadLink.click()]);
-        assert.equal(downloaded.suggestedFilename(), 'Circuit.mp3');
+        assert.equal(downloaded.suggestedFilename(), 'TDAHouse - Circuit.mp3');
         assert.equal(new URL(downloaded.url()).searchParams.get('track'), '2');
         await sharedPlayer.getByRole('button', { name: 'Play', exact: true }).click();
         await sharedPlayer.getByRole('button', { name: 'Pause', exact: true }).waitFor();

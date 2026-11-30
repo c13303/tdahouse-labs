@@ -5,7 +5,7 @@ import { discussionView } from './discussion.js?v=anonymous-discussion';
 import { notificationCenter } from './notifications.js?v=anonymous-discussion';
 import { mobileApp, mobileViewport } from './mobile.js?v=library-homepage-link';
 import { player, recordArtwork, bindRecordPlayback } from './player.js';
-import { publicHomepagePlayer } from './homepage-player.js?v=homepage-download';
+import { publicHomepagePlayer } from './homepage-player.js?v=branded-download';
 import { homepageTrackLink } from './homepage-link.js?v=library';
 
 const $ = id => document.getElementById(id);

@@ -129,7 +129,12 @@ def integration(options):
     assert last_bytes == original[-64:]
     creator.call('audio', query=audio_query, headers={'Range': 'bytes=99999999999-'}, status=416)
     downloaded, headers = creator.call('audio', query=audio_query | {'download': 1})
-    assert downloaded == original and headers['Content-Disposition'].startswith('attachment')
+    tag = b'ID3\x03\x00\x00\x00\x00\x00\x13TPE1\x00\x00\x00\x09\x00\x00\x00TDAHouse'
+    assert downloaded.startswith(tag)
+    assert "filename*=UTF-8''TDAHouse%20-%20Updated.mp3" in headers['Content-Disposition']
+    partial, headers = creator.call('audio', query=audio_query | {'download': 1},
+                                    headers={'Range': 'bytes=24-63'}, status=206)
+    assert partial == downloaded[24:64] and headers['Content-Range'] == f'bytes 24-63/{len(downloaded)}'
     creator.call('unrate', form=target | {'confirm': 1})
     discussion = creator.call('master_discussion', query=base)[0]
     assert discussion['votes'] == 0 and discussion['updated_since_rating']

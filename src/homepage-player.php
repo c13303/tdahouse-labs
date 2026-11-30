@@ -69,6 +69,7 @@ function homepagePlaylist(?int $requestedTrack = null): array
             'id'=>(string) $row['id'],
             'title'=>$row['title'],
             'audio'=>'api.php?action=homepage_audio&' . $query,
+            'download'=>'api.php?action=homepage_audio&' . $query . '&download=1',
             'artwork'=>$row['artwork_key'] ? 'api.php?action=homepage_artwork&' . $query : null,
         ];
         if (count($tracks) === 200) {
@@ -85,7 +86,8 @@ function streamHomepageMedia(string $action): void
         fail(404, 'Media not found.');
     }
     if ($action === 'homepage_audio') {
-        streamAudioFile($row['file_key'], public: true);
+        $download = ($_GET['download'] ?? '') === '1';
+        streamAudioFile($row['file_key'], $download ? $row['title'] : null, public: true);
         return;
     }
     $file = $row['artwork_key'] && homepageHasAudio($row['file_key'])
