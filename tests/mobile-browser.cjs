@@ -107,7 +107,7 @@ async function exercise(page, width) {
                 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=', 'base64') });
             case 'homepage_audio': {
                 const headers = params.get('download') === '1'
-                    ? { 'Content-Disposition': 'attachment; filename="TDAHouse - Circuit.mp3"' } : {};
+                    ? { 'Content-Disposition': 'attachment; filename="TDAHouse - Circuit - Mix 2.mp3"' } : {};
                 return route.fulfill({ path: sample, contentType: 'audio/mpeg', headers });
             }
             case 'audio': return route.fulfill({ path: sample, contentType: 'audio/mpeg' });
@@ -369,7 +369,7 @@ async function exercise(page, width) {
         const downloadLink = sharedPlayer.getByRole('link', { name: 'Download Circuit' });
         assert.equal(await downloadLink.evaluate(link => link.nextElementSibling.textContent), 'Copy link');
         const [downloaded] = await Promise.all([page.waitForEvent('download'), downloadLink.click()]);
-        assert.equal(downloaded.suggestedFilename(), 'TDAHouse - Circuit.mp3');
+        assert.equal(downloaded.suggestedFilename(), 'TDAHouse - Circuit - Mix 2.mp3');
         assert.equal(new URL(downloaded.url()).searchParams.get('track'), '2');
         await sharedPlayer.getByRole('button', { name: 'Play', exact: true }).click();
         await sharedPlayer.getByRole('button', { name: 'Pause', exact: true }).waitFor();

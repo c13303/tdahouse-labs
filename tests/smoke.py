@@ -131,7 +131,7 @@ def integration(options):
     downloaded, headers = creator.call('audio', query=audio_query | {'download': 1})
     tag = b'ID3\x03\x00\x00\x00\x00\x00\x13TPE1\x00\x00\x00\x09\x00\x00\x00TDAHouse'
     assert downloaded.startswith(tag)
-    assert "filename*=UTF-8''TDAHouse%20-%20Updated.mp3" in headers['Content-Disposition']
+    assert f"filename*=UTF-8''TDAHouse%20-%20{title.replace(' ', '%20')}%20-%20Updated.mp3" in headers['Content-Disposition']
     partial, headers = creator.call('audio', query=audio_query | {'download': 1},
                                     headers={'Range': 'bytes=24-63'}, status=206)
     assert partial == downloaded[24:64] and headers['Content-Range'] == f'bytes 24-63/{len(downloaded)}'

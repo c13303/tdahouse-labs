@@ -151,13 +151,13 @@ function audioPath(string $key): string
 
 function streamAudio(int $id, bool $download, int $user): void
 {
-    $row = sql('SELECT v.file_key,v.name FROM versions v JOIN tracks t ON t.id=v.track_id
+    $row = sql('SELECT v.file_key,v.name,t.title FROM versions v JOIN tracks t ON t.id=v.track_id
         WHERE v.id=? AND v.deleted=0 AND t.deleted=0 AND (t.disabled=0 OR t.creator=?)', [$id,$user])->fetch();
     session_write_close();
     if (!$row) {
         fail(404, 'Audio not found.');
     }
-    streamAudioFile($row['file_key'], $download ? $row['name'] : null);
+    streamAudioFile($row['file_key'], $download ? $row['title'] . ' - ' . $row['name'] : null);
 }
 
 function streamAudioFile(string $key, ?string $downloadName = null, bool $public = false): void
@@ -214,7 +214,7 @@ function streamAudioFile(string $key, ?string $downloadName = null, bool $public
     header('Content-Type: audio/mpeg');
     header('Content-Length: ' . $length);
     if ($downloadName !== null) {
-        $name = str_starts_with($downloadName, 'TDAHouse - ') ? $downloadName : 'TDAHouse - ' . $downloadName;
+        $name = 'TDAHouse - ' . $downloadName;
         header("Content-Disposition: attachment; filename=\"TDAHouse - audio.mp3\"; filename*=UTF-8''" . rawurlencode($name . '.mp3'));
     }
     if ($_SERVER['REQUEST_METHOD'] !== 'HEAD') {

@@ -32,7 +32,7 @@ function homepageEligibleTracks(?int $track = null, ?int $master = null, ?int $p
     if ($priority !== null) {
         $params[] = $priority;
     }
-    return sql("SELECT t.id,t.title,t.artwork_key,v.id AS master_id,v.file_key
+    return sql("SELECT t.id,t.title,t.artwork_key,v.id AS master_id,v.file_key,v.name
         FROM homepage_player_settings s
         JOIN tracks t ON t.deleted=0 AND t.disabled=0
         JOIN versions v ON v.id=t.master_id AND v.track_id=t.id AND v.deleted=0
@@ -87,7 +87,7 @@ function streamHomepageMedia(string $action): void
     }
     if ($action === 'homepage_audio') {
         $download = ($_GET['download'] ?? '') === '1';
-        streamAudioFile($row['file_key'], $download ? $row['title'] : null, public: true);
+        streamAudioFile($row['file_key'], $download ? $row['title'] . ' - ' . $row['name'] : null, public: true);
         return;
     }
     $file = $row['artwork_key'] && homepageHasAudio($row['file_key'])
